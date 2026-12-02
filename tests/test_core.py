@@ -299,3 +299,31 @@ def test_charts_are_empty_without_detections():
     d = analyze(meas, DimmParams(D_cm=4.2, B_cm=14.4, lambda_nm=550, scale_arcsec_px=1.0))
     specs = reports.analysis_charts(d, meas["t"])
     assert len(specs) == 3 and all(s.empty and not s.series for s in specs)
+
+
+def test_exposure_correction_raises_seeing_only_for_fast_motion():
+    """ε₀ = ε₁^1,75·ε₂^−0,75: con movimiento independiente entre cuadros sube; con movimiento lento casi no cambia."""
+    from turbulens.core import dimm
+
+    rng = np.random.default_rng(7)
+    n = 2000
+
+    def meas_from(lon, tra):
+        m = np.zeros(n, dtype=[("frame", "i4"), ("t", "f8"), ("x1", "f8"), ("y1", "f8"), ("x2", "f8"), ("y2", "f8"),
+                               ("valid", "?")])
+        m["frame"] = np.arange(n)
+        m["t"] = np.arange(n) / 30
+        m["x1"], m["y1"] = 100.0, 100.0
+        m["x2"], m["y2"] = 160.0 + lon, 100.0 + tra
+        m["valid"] = True
+        return m
+
+    p = dimm.DimmParams(D_cm=4.2, B_cm=14.4, scale_arcsec_px=1.179)
+    white = dimm.analyze(meas_from(rng.normal(0, 0.7, n), rng.normal(0, 0.7, n)), p)
+    assert abs(white.corr_lag1) < 0.1
+    assert white.eps_exp > 1.25 * white.eps
+    k = np.ones(25) / 25  # movimiento suave: cuadros seguidos casi iguales
+    slow = dimm.analyze(meas_from(np.convolve(rng.normal(0, 3.5, n), k, "same"),
+                                  np.convolve(rng.normal(0, 3.5, n), k, "same")), p)
+    assert slow.corr_lag1 > 0.9
+    assert slow.eps_exp == pytest.approx(slow.eps, rel=0.05)

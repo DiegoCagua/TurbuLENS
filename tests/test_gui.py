@@ -208,26 +208,29 @@ def test_help_popup_opens_on_the_screen_of_its_button(app, errors, tmp_path):
     assert not errors
 
 
-def test_oan_devices_dialog_montages(app, errors, tmp_path):
-    """Los montajes del OAN fijan telescopio y cámara; la escala depende del ancho del video solo en cámaras de fotos."""
+def test_oan_devices_dialog_equipment(app, errors, tmp_path):
+    """Telescopio y cámara se eligen por separado; la escala depende del ancho del video solo en cámaras de fotos."""
     from turbulens.core import devices
     from turbulens.gui.oan import OanDevicesDialog
 
-    d = OanDevicesDialog(None)
+    d = OanDevicesDialog(None, 1920)
     d.show()
     QApplication.processEvents()
+    assert not hasattr(d, "montages")
     for tel_id, cam_id in devices.MONTAGES:
-        d.montages.buttons[f"{tel_id}|{cam_id}"].click()
+        d.rows["tel"]["chips"].buttons[tel_id].click()
+        d.rows["cam"]["chips"].buttons[cam_id].click()
         QApplication.processEvents()
         tel, cam, mask, vw, scale = d.selection()
         assert (tel.key, cam.key) == (tel_id, cam_id)
         assert (vw is not None) == cam.video
         assert scale == pytest.approx(devices.plate_scale(tel, cam, vw))
-    d.montages.buttons["cge11|st2000"].click()
-    assert d.selection()[4] == pytest.approx(0.545, abs=0.002)
+    d.rows["tel"]["chips"].buttons["8se"].click()
+    d.rows["cam"]["chips"].buttons["t5i"].click()
+    assert d.selection()[4] == pytest.approx(1.179, abs=0.001)  # 22,3 mm ÷ 1920 px = 11,61 µm a 2032 mm
+    assert "1920 × 1080" in d.vw_note.text()
     d.close()
     assert not errors
-
 
 def test_parameters_remember_last_montage(app, errors, tmp_path):
     """«Calcular…» empieza cerrado; el último montaje aplicado vuelve al abrir TurbuLENS otra vez."""

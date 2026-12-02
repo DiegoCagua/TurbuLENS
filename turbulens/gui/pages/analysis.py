@@ -619,15 +619,14 @@ SAVE_HELP = (
 
 
 OAN_HELP = (
-    "<b>Dispositivos</b><br>Llena D, B y la escala de placa con un clic. Los <b>montajes del OAN</b> eligen el "
-    "telescopio y la cámara que se usan juntos en el observatorio:<ul style='margin-left:-16px'>"
-    "<li>Celestron CPC 9.25″ + SBIG ST-402ME</li><li>Meade 10″ + Nikon D5600, Canon T5i o QHY174M-GPS</li>"
-    "<li>Celestron CGE Pro 1100 + SBIG ST-2000XM</li><li>Celestron NexStar 8SE + Nikon D5600 (el del grupo)</li></ul>"
-    "Con las cámaras de fotos la escala se calcula con el <b>píxel efectivo del video</b> (ancho del sensor ÷ ancho "
-    "del video); el ancho se toma del video cargado y, si abres otro video de distinto tamaño, la escala se recalcula "
-    "sola.<br><br><b>Equipos propios</b>: con «+ Propio…» agregas tu telescopio (apertura y focal), tu cámara (ancho del "
-    "sensor en mm y en píxeles) o tu máscara (D y B). Quedan guardados y aparecen marcados con ★.<br><br>"
-    "TurbuLENS recuerda el último montaje que aplicaste y lo usa al abrir el programa."
+    "<b>Dispositivos</b><br>Llena D, B y la escala de placa con un clic: eliges el telescopio, la cámara y la máscara. "
+    "Ahí están los equipos del OAN (Celestron NexStar 8SE, CPC 9.25″ y CGE Pro 1100; Meade 10″; Nikon D5600, Canon "
+    "T5i, QHY174M-GPS, SBIG ST-402ME y ST-2000XM).<br><br>Con las cámaras de fotos la escala se calcula con el "
+    "<b>píxel efectivo del video</b> (ancho del sensor ÷ ancho del video). El ancho del video es el primer número de su "
+    "resolución (en 1920 × 1080 es 1920); se toma del video cargado y, si abres otro video de distinto tamaño, la "
+    "escala se recalcula sola.<br><br><b>Equipos propios</b>: con «+ Propio…» agregas tu telescopio (apertura y "
+    "focal), tu cámara (ancho del sensor en mm y en píxeles) o tu máscara (D y B). Quedan guardados y aparecen "
+    "marcados con ★.<br><br>TurbuLENS recuerda el último equipo que aplicaste y lo usa al abrir el programa."
 )
 
 
@@ -660,8 +659,9 @@ VIDEO_PIXEL_HELP = (
     "3,9 µm).<br><br>Si se usa el píxel del sensor, la escala sale unas 3 veces más pequeña y el seeing sale mucho mejor "
     "de lo que es (por ejemplo 1″ en vez de 3,5″).<br><br><b>Cámaras astronómicas</b> (QHY, ZWO, SBIG): graban con los "
     "píxeles reales del sensor, aunque el video use solo una parte (ROI); ahí vale el píxel del sensor.<br><br>"
-    "El ancho del video se toma del archivo cargado. Lo más exacto es medir la escala con una estrella doble de "
-    "separación conocida grabada con el mismo equipo."
+    "El ancho del video es el primer número de su resolución (en un video de 1920 × 1080 es 1920) y se toma del "
+    "archivo cargado. Lo más exacto es medir la escala con una estrella doble de separación conocida grabada con el "
+    "mismo equipo."
 )
 CAL_HELP = (
     "<b>Dark y flat</b><br>Corrigen defectos de la cámara y del telescopio antes de medir:<ul style='margin-left:-16px'>"
@@ -745,6 +745,7 @@ class ParamsPage(Page):
         self.vid_w.setValue(1920)
         self.vid_w.setSuffix(" px")
         self.vid_w.setFixedWidth(104)
+        self.vid_w.setToolTip(tr("Píxeles a lo ancho del video, el primer número de la resolución (en 1920 × 1080 es 1920)"))
         self.focal = UnitSpin(LENGTH_MM, 50, 20000, 2032, "mm", width=86, settings_key="focal")
         self.calc_lbl = label("", "mono")
         self.calc_how = label("", "small", wrap=True)
@@ -1581,7 +1582,16 @@ class ResultsPage(Page):
         self.k_t = Kpi("Seeing transversal", help_text="Calculado con la varianza del movimiento <b>perpendicular</b> a la línea que une los orificios. Debe parecerse al longitudinal.")
         self.k_r0 = Kpi("Parámetro de Fried r0", help_text="Diámetro de una «celda» de aire en la que la turbulencia casi no deforma la luz. Más grande = mejor cielo.")
         self.k_sep = Kpi("Separación media")
-        self.k_sd = Kpi("Desviación estándar σ", help_text="Cuánto varía la separación entre cuadros. Más σ = más turbulencia.")
+        self.k_sd = Kpi("Corregido por exposición", help_text=(
+            "<b>Seeing corregido por el tiempo de exposición</b><br>Cada cuadro del video integra la luz durante una "
+            "fracción de segundo, y en ese tiempo el viento promedia parte del movimiento de los puntos: el seeing medido "
+            "sale <b>menor</b> que el real. Con cámaras de fotos y celulares, que graban a 1/30 o 1/60 s, la diferencia "
+            "es grande.<br><br>TurbuLENS compara el seeing de los cuadros sueltos (ε₁) con el de parejas de cuadros "
+            "seguidos promediadas, que equivalen al doble de exposición (ε₂), y extrapola a exposición cero con la "
+            "fórmula de Tokovinin (2002): <b>ε₀ = ε₁^1,75 · ε₂^−0,75</b>.<br><br>Es una estimación: supone que la "
+            "exposición dura casi lo mismo que un cuadro. Si la correlación entre cuadros seguidos (r₁) es casi 0, "
+            "el video es demasiado lento para congelar la turbulencia y este valor es el más cercano al seeing real; "
+            "si r₁ es alta, los dos valores se parecen."))
         self.k_n = Kpi("Cuadros usados", help_text="Cuadros con los dos puntos detectados, tras descartar datos atípicos (más de 5 σ robustas de la mediana).")
         self.k_z = Kpi("Seeing en el cenit", help_text="Seeing corregido a la vertical con la altura de la estrella: ε·(cos z)^(3/5).")
         for i, w in enumerate((self.k_eps, self.k_l, self.k_t, self.k_r0, self.k_sep, self.k_sd, self.k_n, self.k_z)):
@@ -1663,8 +1673,9 @@ class ResultsPage(Page):
         self.k_t.set(fnum(d.eps_t, 2, "″"), f"σ = {fnum(d.sigma_t_px, 3)} px")
         self.k_r0.set(fnum(d.r0_cm, 1, " cm"), "")
         sc = s.params.scale_arcsec_px
-        self.k_sep.set(fnum(d.mean_sep_px, 2, " px"), tr("= {}″ en el cielo").format(fnum(d.mean_sep_px * sc, 2)) if sc else tr("mediana {} px").format(fnum(d.median_sep_px, 2)))
-        self.k_sd.set(fnum(d.std_sep_px, 3, " px"), "movimiento diferencial")
+        self.k_sep.set(fnum(d.mean_sep_px, 2, " px"), tr("σ = {} px · = {}″ en el cielo").format(
+            fnum(d.std_sep_px, 3), fnum(d.mean_sep_px * sc, 2)) if sc else tr("σ = {} px").format(fnum(d.std_sep_px, 3)))
+        self.k_sd.set(fnum(d.eps_exp, 2, "″"), tr("r₁ entre cuadros seguidos = {}").format(fnum(d.corr_lag1, 2)))
         pct = 100 * d.n_used / max(1, d.n_frames)
         self.k_n.set(miles(d.n_used), tr("{} % del tramo · {} sin detección").format(fnum(pct, 1), miles(d.n_frames - d.n_detected)))
         self.k_z.set(fnum(d.eps_zenith, 2, "″"), tr("masa de aire {}").format(fnum(d.airmass, 2)) if math.isfinite(d.airmass) else "indica la altura en Parámetros")

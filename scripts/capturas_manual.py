@@ -202,7 +202,7 @@ def main():
     dlg.show()
     pump(app, 20)
     shot("oan", dlg)
-    marks("oan", dlg, [(1, find_label(dlg, "Montajes del OAN"), "ll"), (2, find_label(dlg, "Telescopio"), "ll"),
+    marks("oan", dlg, [(1, find_label(dlg, "Telescopio"), "ll"), (2, find_label(dlg, "Cámara"), "ll"),
                        (3, find_label(dlg, "Máscara"), "ll"), (4, find_label(dlg, "Ancho del video"), "ll"),
                        (5, dlg.res_lbl, "ll")])
     dlg.rows["tel"]["chips"].set_value("u:1")

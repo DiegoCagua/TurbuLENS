@@ -274,6 +274,10 @@ def export_analysis_charts(specs: list[ChartSpec], formats: Iterable[str], folde
         q = rec.get("calidad") or quality_label(rec.get("eps") or float("nan"))
         notes = tr("Seeing calculado con el modelo de Tokovinin (2002) a partir de la varianza del movimiento diferencial. "
                    "Calidad del cielo: {}.").format(tr(q))
+        e0 = rec.get("eps_exp")
+        if isinstance(e0, (int, float)) and math.isfinite(e0):
+            notes += " " + tr("Corregido por el tiempo de exposición (ε₀ = ε₁^1,75 · ε₂^−0,75, con parejas de cuadros "
+                              "seguidos), el seeing estimado es {}″.").format(num(e0, 2))
         write_report_pdf(pth, tr("Informe de seeing"), summary_rows(rec), specs, notes)
         out.append(pth)
     return out

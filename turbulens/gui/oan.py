@@ -127,19 +127,12 @@ class OanDevicesDialog(QDialog):
         lay.setContentsMargins(18, 16, 18, 16)
         lay.setSpacing(12)
         lay.addWidget(label("Dispositivos del OAN y propios", "h1"))
-        lay.addWidget(label("Elige un montaje del OAN o el telescopio, la cámara y la máscara por separado: TurbuLENS "
-                            "llena D, B y la escala de placa, y los recuerda para la próxima vez. Con «+ Propio» agregas "
-                            "tus equipos.", "muted", wrap=True))
+        lay.addWidget(label("Elige el telescopio, la cámara y la máscara: TurbuLENS llena D, B y la escala de placa, y "
+                            "los recuerda para la próxima vez. Con «+ Propio» agregas tus equipos.", "muted", wrap=True))
         self.ctel, self.ccam, self.cmask = load_custom()
         self.g = QGridLayout()
         self.g.setHorizontalSpacing(12)
         self.g.setVerticalSpacing(10)
-        names_t = {t.key: t.name for t in dv.TELESCOPES}
-        names_c = {c.key: c.name for c in dv.CAMERAS}
-        self.montages = ChipGroup([(f"{t}|{c}", f"{names_t[t]} + {names_c[c]}") for t, c in dv.MONTAGES], columns=2)
-        self.montages.changed.connect(self._pick_montage)
-        self.g.addWidget(label("Montajes del OAN"), 0, 0)
-        self.g.addWidget(self.montages, 0, 1, 1, 2)
         self.vw = QSpinBox()
         self.vw.setRange(64, 20000)
         self.vw.setSuffix(" px")
@@ -147,14 +140,14 @@ class OanDevicesDialog(QDialog):
         self.vw.setFixedWidth(130)
         self.vw_note = label("", "small", wrap=True)
         self.rows = {}
-        for r, (kind, title) in enumerate((("tel", "Telescopio"), ("cam", "Cámara"), ("mask", "Máscara")), start=1):
+        for r, (kind, title) in enumerate((("tel", "Telescopio"), ("cam", "Cámara"), ("mask", "Máscara"))):
             self.g.addWidget(label(title), r, 0)
             add_b = button("+ Propio…", slot=lambda *_, k=kind: self._add(k), tip="Agregar un equipo propio")
             del_b = button("Quitar", slot=lambda *_, k=kind: self._remove(k), tip="Quitar el equipo propio elegido")
             self.rows[kind] = {"add": add_b, "del": del_b, "chips": None}
             self.g.addLayout(hbox(add_b, del_b), r, 2)
-        self.g.addWidget(label("Ancho del video"), 4, 0)
-        self.g.addLayout(hbox(self.vw, 12, self.vw_note, 1), 4, 1, 1, 2)
+        self.g.addWidget(label("Ancho del video"), 3, 0)
+        self.g.addLayout(hbox(self.vw, 12, self.vw_note, 1), 3, 1, 1, 2)
         self.g.setColumnStretch(1, 1)
         self._build_chips((last or "").split(","))
         card = Card(margins=(14, 12, 14, 12))
@@ -184,17 +177,6 @@ class OanDevicesDialog(QDialog):
                 break
             self.resize(self.width(), need)
 
-    def _pick_montage(self):
-        key = self.montages.value()
-        if not key or getattr(self, "_syncing", False):
-            return
-        tel, cam = key.split("|")
-        self._syncing = True
-        self.rows["tel"]["chips"].set_value(tel)
-        self.rows["cam"]["chips"].set_value(cam)
-        self._syncing = False
-        self._update()
-
     # ------------------------------------------------------------------ listas
     def _lists(self):
         return {"tel": dv.TELESCOPES + self.ctel, "cam": dv.CAMERAS + self.ccam, "mask": dv.MASKS + self.cmask}
@@ -202,7 +184,7 @@ class OanDevicesDialog(QDialog):
     def _build_chips(self, wanted=None):
         lists = self._lists()
         for r, kind in enumerate(("tel", "cam", "mask")):
-            row = r + 1
+            row = r
             old = self.rows[kind]["chips"]
             cur = wanted[r] if wanted and len(wanted) > r else (old.value() if old else "")
             if old is not None:
@@ -259,10 +241,6 @@ class OanDevicesDialog(QDialog):
         for kind, x in (("tel", tel), ("cam", cam), ("mask", mask)):
             self.rows[kind]["del"].setEnabled(x.key.startswith("u:"))
         self._syncing = True
-        if f"{tel.key}|{cam.key}" in self.montages.buttons:
-            self.montages.set_value(f"{tel.key}|{cam.key}")
-        else:
-            self.montages.clear()
         if cam.video and cam.video_widths and not self.video_width and getattr(self, "_last_cam", None) != cam.key:
             self.vw.setValue(cam.video_widths[0])
         self._syncing = False
@@ -270,8 +248,10 @@ class OanDevicesDialog(QDialog):
         self._last_cam = cam.key
         self.vw.setEnabled(cam.video)
         if cam.video:
-            self.vw_note.setText(tr("Tomado del video cargado.") if self.video_width else
-                                 tr("Sin video cargado: Full HD son 1920 px. Al abrir el video se usa su ancho real."))
+            self.vw_note.setText(tr("Píxeles a lo ancho, el primer número de la resolución (en 1920 × 1080 es 1920). "
+                                    "Tomado del video cargado.") if self.video_width else
+                                 tr("Píxeles a lo ancho, el primer número de la resolución (en 1920 × 1080 es 1920). "
+                                    "Sin video cargado se usa 1920; al abrir el video se toma su ancho real."))
         else:
             self.vw_note.setText(tr("La {} graba con los píxeles reales del sensor: el ancho del video no cambia la "
                                     "escala.").format(cam.name))

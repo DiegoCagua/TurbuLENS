@@ -1,21 +1,23 @@
-## TurbuLENS 1.6.0
+## TurbuLENS 1.6.1
 
 Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: no hay que instalar nada más. Funciona en **español, inglés y portugués**.
 
 | Sistema | Archivo | Se abre con |
 |---|---|---|
-| Windows 10/11 (64 bits) | `TurbuLENS-v1.6.0-Windows-x64.zip` | `TurbuLENS.exe` |
-| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.6.0-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
-| Mac con Intel | `TurbuLENS-v1.6.0-macOS-Intel.zip` | `TurbuLENS.app` |
-| Linux (64 bits) | `TurbuLENS-v1.6.0-Linux-x64.tar.gz` | `TurbuLENS` |
+| Windows 10/11 (64 bits) | `TurbuLENS-v1.6.1-Windows-x64.zip` | `TurbuLENS.exe` |
+| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.6.1-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
+| Mac con Intel | `TurbuLENS-v1.6.1-macOS-Intel.zip` | `TurbuLENS.app` |
+| Linux (64 bits) | `TurbuLENS-v1.6.1-Linux-x64.tar.gz` | `TurbuLENS` |
 
 ### En esta versión
-- **Montajes del OAN** en *Dispositivos*: con un clic se eligen el telescopio y la cámara que se usan juntos en el observatorio.
-  - Celestron CPC 9.25″ + SBIG ST-402ME (la de los filtros BVI y el espectrógrafo DSS-7): 0,790″/px.
-  - Meade 10″ + Nikon D5600, Canon T5i o QHY174M-GPS: 1,010, 0,958 y 0,483″/px.
-  - Celestron CGE Pro 1100 (11″) + SBIG ST-2000XM: 0,545″/px.
-  - Celestron NexStar 8SE + Nikon D5600, el montaje del grupo: 1,242″/px.
-- **TurbuLENS recuerda el último montaje** que aplicaste, con D, B, λ y la escala, y lo usa al abrir el programa. Con una cámara de fotos, si abres un video de otro tamaño, la escala se recalcula sola con el nuevo ancho. Esto reemplaza a los perfiles.
+- **Seeing corregido por el tiempo de exposición.** Cada cuadro de un video de cámara de fotos o celular dura 1/30 o 1/60 s, y en ese tiempo el viento promedia parte del movimiento de los puntos: el seeing medido sale más bajo que el real. TurbuLENS compara el seeing de los cuadros sueltos con el de parejas de cuadros seguidos y extrapola a exposición cero con la fórmula de Tokovinin (2002), ε₀ = ε₁^1,75 · ε₂^−0,75. El valor sale en Resultados (*Corregido por exposición*, con la correlación r₁ entre cuadros), en las exportaciones, en el historial y en el informe.
+- **Dispositivos** ya no tiene la fila de montajes: telescopio, cámara y máscara se eligen por separado.
+- El **ancho del video** se explica en la ventana, la calculadora y la ayuda: son los píxeles a lo ancho, el primer número de la resolución (en 1920 × 1080 es 1920).
+- Se revisaron los datos de los equipos (tamaño de píxel, ancho del sensor, focales) y la fórmula de la escala: con el Celestron 8SE y la Canon T5i en video Full HD la escala es 1,179″/px, porque la T5i lee todo el ancho del sensor (22,3 mm) y lo reduce a 1920 px.
+
+Lo que trajo la 1.6.0:
+- Equipos nuevos del OAN: Celestron CPC 9.25″ y CGE Pro 1100 (11″), SBIG ST-402ME (filtros BVI y espectrógrafo DSS-7) y ST-2000XM.
+- **TurbuLENS recuerda el último equipo** que aplicaste, con D, B, λ y la escala, y lo usa al abrir el programa. Con una cámara de fotos, si abres un video de otro tamaño, la escala se recalcula sola con el nuevo ancho. Esto reemplaza a los perfiles.
 - El tipo de cámara (**de fotos o celular** / **astronómica**) lo pone la cámara elegida; el ancho del video se toma siempre del video cargado.
 - La calculadora de la escala (*Calcular…*) empieza cerrada.
 - Las ventanas de ayuda (**!**) se abren junto a su botón y en la misma pantalla, también con varios monitores o con la barra de tareas a un lado.
@@ -58,4 +60,4 @@ Lo que trajo la 1.5 (en la 1.5.1 se sumó **José Alejandro López Hernández** 
 
 La primera vez, Windows puede mostrar «Windows protegió su PC»: pulsa *Más información → Ejecutar de todas formas*. En Mac, abre la app con clic derecho → *Abrir*.
 
-Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.0) [Software]. https://github.com/DiegoCagua/TurbuLENS
+Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.1) [Software]. https://github.com/DiegoCagua/TurbuLENS

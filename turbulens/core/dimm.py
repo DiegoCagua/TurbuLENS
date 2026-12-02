@@ -16,6 +16,15 @@ centroide (inclinación G) de dos subaperturas de diámetro ``D`` separadas ``B`
 Las varianzas se miden en píxeles² y se convierten a radianes² con la escala
 de placa. Si se conoce la altura de la estrella, el seeing se lleva al cenit
 con ε_cenit = ε · (cos z)^(3/5).
+
+Corrección por el tiempo de exposición (Tokovinin 2002, sección 5): cada cuadro
+de un video integra la luz durante una fracción de segundo, y en ese tiempo el
+viento promedia parte del movimiento, así que el seeing medido sale menor que el
+real. Con el seeing de cuadros sueltos (ε₁, exposición τ) y el de parejas de
+cuadros consecutivos promediadas (ε₂, exposición 2τ) se extrapola a exposición
+cero con la exponencial modificada::
+
+    ε₀ = ε₁^1,75 · ε₂^(−0,75)
 """
 
 from __future__ import annotations
@@ -88,6 +97,12 @@ class DimmResult:
     # Cociente σt/σl medido y el esperado por la teoría para esta máscara: √(Kt/Kl)
     sigma_ratio: float = float("nan")
     sigma_ratio_expected: float = float("nan")
+    # Seeing extrapolado a exposición cero (ε₁^1,75 · ε₂^−0,75) y correlación entre cuadros consecutivos
+    eps_exp: float = float("nan")
+    eps_exp_l: float = float("nan")
+    eps_exp_t: float = float("nan")
+    eps_exp_zenith: float = float("nan")
+    corr_lag1: float = float("nan")
     # Arreglos por cuadro (no se guardan en la tabla del historial)
     arrays: dict = field(default_factory=dict, repr=False)
 
@@ -133,6 +148,41 @@ def _spot_correlations(meas, used, sgn, ux, uy) -> tuple[float, float]:
     rl = stats.pearson_r(_detrend(t, al), _detrend(t, bl))
     rt = stats.pearson_r(_detrend(t, at), _detrend(t, bt))
     return rl, rt
+
+
+def _pair_sigmas(frames: np.ndarray, lon: np.ndarray, tra: np.ndarray, used: np.ndarray) -> tuple[float, float, int]:
+    """σ longitudinal y transversal de parejas de cuadros consecutivos promediadas (exposición doble)."""
+    idx = np.flatnonzero(used)
+    if idx.size < 20:
+        return float("nan"), float("nan"), 0
+    f = frames[idx]
+    a = idx[:-1][np.diff(f) == 1]  # cuadro i usado y el siguiente también
+    a = a[::2] if a.size else a
+    keep = []
+    last = -2
+    for i in a:  # parejas sin cuadros compartidos
+        if i > last + 1:
+            keep.append(i)
+            last = i + 1
+    keep = np.asarray(keep, dtype=int)
+    if keep.size < 10:
+        return float("nan"), float("nan"), int(keep.size)
+    nxt = np.searchsorted(idx, keep) + 1
+    j = idx[nxt]
+    l2 = (lon[keep] + lon[j]) / 2
+    t2 = (tra[keep] + tra[j]) / 2
+    return float(np.std(l2, ddof=1)), float(np.std(t2, ddof=1)), int(keep.size)
+
+
+def _lag1(frames: np.ndarray, x: np.ndarray, used: np.ndarray) -> float:
+    idx = np.flatnonzero(used)
+    if idx.size < 20:
+        return float("nan")
+    ok = np.diff(frames[idx]) == 1
+    a, b = x[idx[:-1][ok]], x[idx[1:][ok]]
+    if a.size < 10:
+        return float("nan")
+    return stats.pearson_r(a - np.mean(x[idx]), b - np.mean(x[idx]))
 
 
 def analyze(meas: np.ndarray, params: DimmParams, clip_k: float = 5.0) -> DimmResult:
@@ -204,9 +254,26 @@ def analyze(meas: np.ndarray, params: DimmParams, clip_k: float = 5.0) -> DimmRe
         res.eps = float(np.mean(vals)) if vals else float("nan")
         r0s = [v for v in (r0l, r0t) if math.isfinite(v)]
         res.r0_cm = float(np.mean(r0s)) * 100 if r0s else float("nan")
+        # Corrección por exposición con parejas de cuadros consecutivos
+        frames = meas["frame"].astype(np.int64) if "frame" in (meas.dtype.names or ()) else np.arange(n)
+        sl2, st2, _ = _pair_sigmas(frames, lon, tra, used)
+        e2l = seeing_from_r0(r0_from_variance(sl2 ** 2 * conv, kl, lam, D), lam)
+        e2t = seeing_from_r0(r0_from_variance(st2 ** 2 * conv, kt, lam, D), lam)
+        if math.isfinite(res.eps_l) and math.isfinite(e2l) and e2l > 0:
+            res.eps_exp_l = res.eps_l ** 1.75 * e2l ** -0.75
+        if math.isfinite(res.eps_t) and math.isfinite(e2t) and e2t > 0:
+            res.eps_exp_t = res.eps_t ** 1.75 * e2t ** -0.75
+        ve = [v for v in (res.eps_exp_l, res.eps_exp_t) if math.isfinite(v)]
+        res.eps_exp = float(np.mean(ve)) if ve else float("nan")
         alt = params.altitude_deg
         if alt is not None and 5 <= alt <= 90:
             z = math.radians(90 - alt)
             res.airmass = 1.0 / math.cos(z)
             res.eps_zenith = res.eps * math.cos(z) ** (3 / 5)
+            res.eps_exp_zenith = res.eps_exp * math.cos(z) ** (3 / 5)
+    if n:
+        frames = meas["frame"].astype(np.int64) if "frame" in (meas.dtype.names or ()) else np.arange(n)
+        r1 = [_lag1(frames, a, used) for a in (lon, tra)]
+        r1 = [v for v in r1 if math.isfinite(v)]
+        res.corr_lag1 = float(np.mean(r1)) if r1 else float("nan")
     return res

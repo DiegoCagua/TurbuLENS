@@ -53,7 +53,7 @@ el programa. Todo lo que necesita (Python, Qt, FFmpeg) viene adentro.
 \centering\small
 \begin{tabularx}{\linewidth}{@{}l l Y@{}}
 \toprule
-Sistema & Archivo (\codigo{TurbuLENS-v1.6.0-…}) & Cómo se abre\\
+Sistema & Archivo (\codigo{TurbuLENS-v1.6.1-…}) & Cómo se abre\\
 \midrule
 Windows 10 y 11 & \codigo{…-Windows-x64.zip} & Descomprime y haz doble clic en \ruta{TurbuLENS.exe}.\\
 Mac con Apple Silicon (M1–M4) & \codigo{…-macOS-AppleSilicon.zip} & Arrastra \ruta{TurbuLENS.app} a Aplicaciones.\\
@@ -62,7 +62,7 @@ Linux (x86-64) & \codigo{…-Linux-x64.tar.gz} & \codigo{chmod +x TurbuLENS} y d
 terminal.\\
 \bottomrule
 \end{tabularx}
-\caption{Archivos de la versión 1.6.0. Cada uno trae además este manual, un \ruta{LEEME.txt}, la licencia y los avisos
+\caption{Archivos de la versión 1.6.1. Cada uno trae además este manual, un \ruta{LEEME.txt}, la licencia y los avisos
 de los componentes de terceros.}
 \end{table}
 
@@ -102,7 +102,7 @@ Dentro de un modo, la ventana siempre tiene las mismas tres partes:
   \node[anchor=west,font=\sffamily\tiny,text=gris] at (0.25,3.6) {DATOS};
   \node[anchor=west,font=\sffamily\scriptsize] at (0.25,3.2) {Historial};
   \node[anchor=west,font=\sffamily\scriptsize] at (0.25,0.55) {Acerca de};
-  \node[anchor=west,font=\sffamily\tiny,text=gris] at (0.25,0.25) {Versión 1.6.0};
+  \node[anchor=west,font=\sffamily\tiny,text=gris] at (0.25,0.25) {Versión 1.6.1};
   \fill[grisclaro!60] (3,0) rectangle (14,6.8);
   \node[anchor=west,font=\sffamily\bfseries] at (3.35,6.35) {Parámetros};
   \node[anchor=west,font=\sffamily\tiny,text=gris] at (3.35,6.0) {Datos de tu telescopio y de la máscara};
@@ -157,8 +157,8 @@ información. Pulsa \botonp{Siguiente: recorte y tramo}.
 \item \menu{Recorte y tramo}: pulsa \boton{◎ Ajustar a la estrella}; la región se pone alrededor de los dos puntos.
 Deja marcadas \campo{Seguir a la estrella} y \campo{Tamaño automático}. Si el principio o el final del video tiene
 golpes, marca la \boton{[ Entrada} y la \boton{Salida ]} para dejarlos fuera. Usa al menos 15~segundos.
-\item \menu{Parámetros}: pulsa \botonp{Dispositivos (OAN y propios)…}, elige un montaje del OAN (o tu telescopio, tu
-cámara y tu máscara) y \botonp{Aplicar}. TurbuLENS llena $D$, $B$ y la escala de placa, y la próxima vez que abras el
+\item \menu{Parámetros}: pulsa \botonp{Dispositivos (OAN y propios)…}, elige tu telescopio, tu
+cámara y tu máscara y \botonp{Aplicar}. TurbuLENS llena $D$, $B$ y la escala de placa, y la próxima vez que abras el
 programa seguirán ahí. Si tu equipo no está en la lista, el capítulo~\ref{cap:propio} explica cómo agregarlo.
 \item \menu{Procesar}: \botonp{▶ Iniciar}. La barra muestra cuántos cuadros por segundo se procesan y cuánto falta.
 \item \menu{Resultados}: el seeing estimado sale arriba a la izquierda, con su calidad en palabras. Escribe una

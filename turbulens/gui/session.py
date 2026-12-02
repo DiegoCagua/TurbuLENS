@@ -171,7 +171,8 @@ class Session(QObject):
             "n_frames": d.n_frames, "n_detected": d.n_detected, "n_used": d.n_used,
             "mean_sep_px": d.mean_sep_px, "median_sep_px": d.median_sep_px, "std_sep_px": d.std_sep_px,
             "sigma_l_px": d.sigma_l_px, "sigma_t_px": d.sigma_t_px, "eps_l": d.eps_l, "eps_t": d.eps_t,
-            "eps": d.eps, "eps_zenith": d.eps_zenith, "r0_cm": d.r0_cm, "D_cm": prm.D_cm, "B_cm": prm.B_cm,
+            "eps": d.eps, "eps_zenith": d.eps_zenith, "r0_cm": d.r0_cm, "eps_exp": d.eps_exp,
+            "corr_lag1": d.corr_lag1, "D_cm": prm.D_cm, "B_cm": prm.B_cm,
             "lambda_nm": prm.lambda_nm, "scale": prm.scale_arcsec_px, "altitude": prm.altitude_deg,
             "roi": list(res.options.roi), "out_dir": res.out_dir,
         }

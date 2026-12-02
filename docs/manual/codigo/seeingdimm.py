@@ -13,6 +13,17 @@ if scale and scale > 0 and params.valid_geometry():
     res.eps = float(np.mean(vals)) if vals else float("nan")
     r0s = [v for v in (r0l, r0t) if math.isfinite(v)]
     res.r0_cm = float(np.mean(r0s)) * 100 if r0s else float("nan")
+    # Corrección por exposición con parejas de cuadros consecutivos
+    frames = meas["frame"].astype(np.int64) if "frame" in (meas.dtype.names or ()) else np.arange(n)
+    sl2, st2, _ = _pair_sigmas(frames, lon, tra, used)
+    e2l = seeing_from_r0(r0_from_variance(sl2 ** 2 * conv, kl, lam, D), lam)
+    e2t = seeing_from_r0(r0_from_variance(st2 ** 2 * conv, kt, lam, D), lam)
+    if math.isfinite(res.eps_l) and math.isfinite(e2l) and e2l > 0:
+        res.eps_exp_l = res.eps_l ** 1.75 * e2l ** -0.75
+    if math.isfinite(res.eps_t) and math.isfinite(e2t) and e2t > 0:
+        res.eps_exp_t = res.eps_t ** 1.75 * e2t ** -0.75
+    ve = [v for v in (res.eps_exp_l, res.eps_exp_t) if math.isfinite(v)]
+    res.eps_exp = float(np.mean(ve)) if ve else float("nan")
     alt = params.altitude_deg
     if alt is not None and 5 <= alt <= 90:
         z = math.radians(90 - alt)

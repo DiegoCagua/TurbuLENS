@@ -120,10 +120,10 @@ Esta página tiene los datos que convierten píxeles en segundos de arco: la má
 ($\lambda$) y la \textbf{escala de placa}. Además decide qué imágenes se guardan y si se calibra cada cuadro con un dark y
 un flat.
 
-\begin{capturam}{parametros}{\menu{Parámetros} después de aplicar en \boton{Dispositivos} el montaje Celestron 8SE +
-Nikon D5600 con la máscara del grupo.}
+\begin{capturam}{parametros}{\menu{Parámetros} después de aplicar en \boton{Dispositivos} el Celestron 8SE, la Nikon
+D5600 y la máscara del grupo.}
 \item \botonp{Dispositivos (OAN y propios)…} llena todo con un clic: telescopio, cámara y máscara.
-\item El montaje aplicado, con $D$, $B$ y la escala. Desaparece si cambias la escala a mano.
+\item El equipo aplicado, con $D$, $B$ y la escala. Desaparece si cambias la escala a mano.
 \item $D$ y $B$: diámetro de cada orificio y separación entre sus centros, con la unidad que prefieras.
 \item $\lambda$: longitud de onda efectiva (550~nm para una cámara a color o sin filtro).
 \item \boton{Calcular…} abre la calculadora de la escala de placa; empieza cerrada y el resultado va en el campo de al
@@ -273,8 +273,10 @@ Seeing longitudinal / transversal & El seeing calculado con el movimiento a lo l
 y con el perpendicular. Deben parecerse; si difieren mucho, hay algo que no es turbulencia (sección~\ref{sec:controles}).\\
 Parámetro de Fried $r_0$ & El tamaño de una «celda» de aire en la que la luz casi no se deforma. Más grande es mejor
 cielo: unos 5~cm en una ciudad, 10 a 20~cm en un buen observatorio.\\
-Separación media & La distancia promedio entre los dos puntos, en píxeles y en segundos de arco en el cielo.\\
-Desviación estándar $\sigma$ & Cuánto varía esa distancia entre cuadros. Es la materia prima del seeing.\\
+Separación media & La distancia promedio entre los dos puntos, en píxeles y en segundos de arco en el cielo; debajo, su
+desviación estándar $\sigma$, cuánto varía entre cuadros.\\
+Corregido por exposición & El seeing llevado a exposición cero (sección~\ref{sec:exposicion}). Debajo, $r_1$: la
+correlación entre cuadros seguidos.\\
 Cuadros usados & Cuadros con los dos puntos detectados, después de descartar los atípicos (más de 5~σ robustas de la
 mediana). Debajo, el porcentaje del tramo y cuántos no tuvieron detección.\\
 Seeing en el cenit & El seeing corregido a la vertical con la altura de la estrella: $\varepsilon\,(\cos z)^{3/5}$. Sale
@@ -283,6 +285,30 @@ Seeing en el cenit & El seeing corregido a la vertical con la altura de la estre
 \end{tabularx}
 \caption{Indicadores de \menu{Resultados}.}
 \end{table}
+
+\subsection{La corrección por el tiempo de exposición}\label{sec:exposicion}
+
+Cada cuadro de un video recoge luz durante un tiempo: 1/30 o 1/60 de segundo en una cámara de fotos o un celular. En ese
+tiempo el viento arrastra la turbulencia varios centímetros, más que el diámetro de un orificio, y el movimiento de los
+puntos se promedia. Por eso la varianza medida es menor que la real y el seeing sale \textbf{más bajo} de lo que es.
+Los DIMM profesionales usan exposiciones de 5 a 10~ms para evitarlo.
+
+TurbuLENS estima ese efecto con el método de Tokovinin (2002). Calcula el seeing de los cuadros sueltos, $\varepsilon_1$
+(exposición $\tau$), y el de parejas de cuadros seguidos promediadas, $\varepsilon_2$, que equivalen a una exposición de
+$2\tau$. Con los dos extrapola a exposición cero:
+\[
+\varepsilon_0 = \varepsilon_1^{\,1{,}75}\,\varepsilon_2^{\,-0{,}75} .
+\]
+El resultado sale en la tarjeta \campo{Corregido por exposición}, en las exportaciones y en el informe. Debajo se lee
+$r_1$, la correlación del movimiento entre un cuadro y el siguiente:
+\begin{itemize}
+\item Si $r_1$ es alta (más de 0,5), la cámara congela bien la turbulencia y los dos seeing se parecen.
+\item Si $r_1$ es casi 0, cada cuadro ya promedia mucho: el seeing sin corregir subestima el real y el corregido es la
+mejor estimación. Es lo normal con cámaras de fotos y celulares.
+\end{itemize}
+Es una estimación: supone que la exposición dura casi lo mismo que un cuadro, y con correcciones grandes su error
+también crece. Para medir sin corrección, graba con la exposición más corta que deje ver bien los dos puntos
+(1/250~s o menos) y, si puedes, con una cámara astronómica a más cuadros por segundo.
 
 \subsection{Las gráficas}
 
