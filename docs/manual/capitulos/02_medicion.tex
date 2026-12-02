@@ -120,14 +120,15 @@ Esta página tiene los datos que convierten píxeles en segundos de arco: la má
 ($\lambda$) y la \textbf{escala de placa}. Además decide qué imágenes se guardan y si se calibra cada cuadro con un dark y
 un flat.
 
-\begin{capturam}{parametros}{\menu{Parámetros} después de elegir el Celestron 8SE, la Nikon D5600 en video y la máscara del
-grupo en \boton{Dispositivos}.}
+\begin{capturam}{parametros}{\menu{Parámetros} después de aplicar en \boton{Dispositivos} el montaje Celestron 8SE +
+Nikon D5600 con la máscara del grupo.}
 \item \botonp{Dispositivos (OAN y propios)…} llena todo con un clic: telescopio, cámara y máscara.
+\item El montaje aplicado, con $D$, $B$ y la escala. Desaparece si cambias la escala a mano.
 \item $D$ y $B$: diámetro de cada orificio y separación entre sus centros, con la unidad que prefieras.
 \item $\lambda$: longitud de onda efectiva (550~nm para una cámara a color o sin filtro).
-\item \boton{Calcular…} abre la calculadora de la escala de placa; el resultado va en el campo de al lado.
+\item \boton{Calcular…} abre la calculadora de la escala de placa; empieza cerrada y el resultado va en el campo de al
+lado.
 \item \campo{Conozco la altura de la estrella}: para el seeing en el cenit.
-\item \textbf{Perfil}: guarda o carga un montaje completo.
 \item \campo{Guardar los cuadros como imágenes}.
 \item Formato de los cuadros: PNG, TIFF de 16 bits, JPG, NumPy o FITS, y cada cuántos cuadros se guarda uno.
 \item Carpeta de salida y espacio que van a ocupar.
@@ -164,15 +165,23 @@ el resultado}: el seeing es proporcional a la escala elevada a 6/5 (sección~\re
 del 10\,\% en la escala da un error del 12\,\% en el seeing. Hay tres maneras de obtenerla:
 \begin{enumerate}
 \item \textbf{Con \boton{Dispositivos}}, si tu equipo está en la lista o lo agregas (capítulo~\ref{cap:propio}).
-\item \textbf{Con la calculadora} (\boton{Calcular…}): elige la cámara o escribe el ancho del sensor, marca
-\campo{Grabé en video} si es una cámara de fotos o un celular, escribe la focal del telescopio y pulsa \boton{Usar}. La
-calculadora muestra la cuenta completa, con el píxel efectivo del video.
+\item \textbf{Con la calculadora} (\boton{Calcular…}): elige la cámara o escribe el ancho del sensor, indica si es una
+\campo{Cámara de fotos o celular} o una \campo{Cámara astronómica}, escribe la focal del telescopio y pulsa
+\boton{Usar}. La calculadora muestra la cuenta completa, con el píxel efectivo del video.
 \item \textbf{Midiéndola con el cielo}, con una estrella doble o dejando que una estrella cruce la imagen
 (sección~\ref{sec:medir_escala}). Es lo más exacto.
 \end{enumerate}
 
-\captura[0.92\linewidth]{parametros_calculadora.png}{La calculadora de la escala de placa: con la Nikon D5600 en video,
-el píxel efectivo es el ancho del sensor dividido entre el ancho del video.}
+\begin{capturam}[0.72\linewidth]{parametros_calculadora}{La calculadora de la escala de placa. Con la Nikon D5600, el
+píxel efectivo es el ancho del sensor dividido entre el ancho del video.}
+\item La cámara: las del OAN, las tuyas (★) y otras comunes. Con \emph{—} escribes los datos a mano.
+\item El tipo: \campo{Cámara de fotos o celular} (reduce el sensor al grabar) o \campo{Cámara astronómica} (graba con
+los píxeles reales). Lo pone la cámara elegida.
+\item El ancho del sensor, en mm. Con una cámara astronómica, en su lugar va el tamaño del píxel del sensor.
+\item El ancho del video, tomado del video cargado.
+\item La focal del telescopio.
+\item La escala que resulta; \boton{Usar} la pasa al campo de la escala.
+\end{capturam}
 
 \begin{cuidado}[Cámaras de fotos y celulares.]
 Al grabar video, una cámara de fotos o un celular reduce la imagen completa del sensor a 1920 (o 1280) píxeles de ancho.
@@ -185,12 +194,17 @@ graban con los píxeles reales y no tienen este problema.
 Sin escala de placa \textbf{no se puede procesar}: el seeing no tendría sentido. \menu{Procesar} lo avisa y tiene un
 botón que lleva de vuelta a esta página.
 
-\subsection{Perfiles}
+\subsection{El último montaje}
 
-Un perfil guarda $D$, $B$, $\lambda$, la escala, el tamaño de píxel y la focal de un montaje con un nombre («8SE + Nikon,
-máscara del grupo»). Elegirlo en la lista carga sus valores. \boton{Guardar…} crea uno nuevo con lo que ves en
-pantalla, y el botón \boton{⋯} tiene \menu{Actualizar con los valores actuales} (así se edita), \menu{Renombrar…} y
-\menu{Eliminar}. Los perfiles son los mismos en el modo medición y en el educativo.
+TurbuLENS guarda $D$, $B$, $\lambda$ y la escala cada vez que los cambias. Al abrir el programa otra vez, los vuelve a
+poner, y si venían de \boton{Dispositivos} también recuerda el montaje: debajo del botón se lee, por ejemplo,
+«✓ Celestron NexStar 8SE + Nikon D5600 · D = 4,2~cm, B = 14,4~cm · escala 1,242″/px · el último montaje que aplicaste».
+Así, si mides siempre con el mismo equipo, basta con abrir el video y procesar.
+
+Con una cámara de fotos la escala depende del ancho del video. Si abres un video de otro tamaño (por ejemplo uno de
+1280~px después de uno Full HD), TurbuLENS la recalcula con el nuevo ancho y lo dice junto al montaje: «recalculada para
+un video de 1280~px de ancho». Con una cámara astronómica el ancho del video no cambia la escala. Si escribes la escala a
+mano, el montaje deja de mostrarse y se conserva el valor que escribiste.
 
 \subsection{Imágenes a guardar}
 
@@ -394,7 +408,7 @@ análisis, gráficas e informe.
 
 \begin{consejo}[Una noche completa.]
 Para seguir el seeing durante una noche, graba un video corto cada 15 o 30 minutos con la misma estrella y el mismo
-montaje, procésalos con el mismo perfil y guarda cada uno con la hora en la etiqueta. En el historial, selecciónalos todos:
+montaje, procésalos con los mismos parámetros y guarda cada uno con la hora en la etiqueta. En el historial, selecciónalos todos:
 la gráfica muestra cómo cambió la turbulencia. Si además lees esa noche en el modo Satélite (capítulo~\ref{cap:satelite}),
 puedes comparar las dos series.
 \end{consejo}

@@ -3,8 +3,8 @@
 
 \begin{resumen}
 \textbf{En este capítulo:} qué datos de tu telescopio, tu cámara y tu máscara necesita TurbuLENS, cómo agregarlos en
-\boton{Dispositivos} para que queden guardados, cómo convertirlos en un perfil y cómo medir la escala de placa con el
-cielo cuando no tienes los datos del fabricante. No hace falta ser del OAN ni tener sus equipos.
+\boton{Dispositivos} para que queden guardados y cómo medir la escala de placa con el cielo cuando no tienes los datos
+del fabricante. No hace falta ser del OAN ni tener sus equipos.
 \end{resumen}
 
 TurbuLENS trae los telescopios, las cámaras y las máscaras del Observatorio Astronómico Nacional porque son los que
@@ -23,8 +23,8 @@ Telescopio & Apertura y \textbf{distancia focal}, en mm. & En la etiqueta del tu
 manual. Con un reductor o una lente de Barlow, multiplica la focal por su factor (×0,63, ×2\ldots).\\
 Cámara & \textbf{Ancho del sensor} en mm y en píxeles (o el tamaño del píxel en µm). & En la ficha técnica
 («sensor de 4,8 × 3,6 mm, 1280 × 960 px, píxel de 3,75 µm»).\\
- & Si es una cámara de fotos o un celular: el \textbf{ancho del video} en píxeles. & En la información del video
-(\menu{Video}): 1920 en Full HD, 1280 en HD, 3840 en 4K.\\
+ & Si es una cámara de fotos o un celular: el \textbf{ancho del video} en píxeles. & Lo toma TurbuLENS del video que
+abres; lo ves en \menu{Video}: 1920 en Full HD, 1280 en HD, 3840 en 4K.\\
 Máscara & \textbf{$D$}, diámetro de cada orificio, y \textbf{$B$}, la distancia entre sus centros. & Mídelos con una regla
 o un calibrador.\\
 \bottomrule
@@ -48,18 +48,37 @@ más grandes y débiles.
 Con la máscara puesta y el telescopio enfocado, las dos imágenes se superponen. Desenfoca un poco, hasta que se vean
 \textbf{dos puntos separados} unas dos o tres veces su tamaño: esa es la imagen que mide TurbuLENS.
 
+\section{La ventana Dispositivos}\label{sec:dispositivos}
+
+En \menu{Parámetros}, pulsa \botonp{Dispositivos (OAN y propios)…}.
+
+\begin{capturam}[0.94\linewidth]{oan}{La ventana \menu{Dispositivos} con el montaje del grupo: el Celestron 8SE con la
+Nikon D5600.}
+\item Los \textbf{montajes del OAN}: el telescopio y la cámara que se usan juntos en el observatorio
+(apéndice~\ref{ap:oan}). Un clic elige los dos.
+\item Una fila por equipo: telescopio, cámara y máscara. Puedes cambiar cualquiera por separado; si la combinación no es
+un montaje del OAN, ninguno queda marcado arriba.
+\item La máscara, que no depende del montaje: la del grupo, la del protocolo de ANDEAN ROAD o \emph{Conservar D y B}.
+\item El ancho del video. Con una cámara de fotos se toma del video cargado (sin video, 1920~px); con una cámara
+astronómica no cambia la escala.
+\item El \textbf{resultado}: la escala de placa, $D$, $B$, la focal, el píxel (el efectivo, con una cámara de fotos) y
+una nota de cada equipo.
+\end{capturam}
+
+\botonp{Aplicar} pasa los valores a \menu{Parámetros}. TurbuLENS recuerda el último montaje y lo vuelve a aplicar al abrir
+el programa, y la ventana se abre con ese montaje elegido.
+
 \section{Agregar tus equipos}\label{sec:agregar}
 
-En \menu{Parámetros}, pulsa \botonp{Dispositivos (OAN y propios)…}. La ventana tiene una fila para el telescopio, otra
-para la cámara y otra para la máscara, con los equipos del OAN y los tuyos.
+Debajo de los equipos del OAN aparecen los tuyos, marcados con ★.
 
 \begin{capturam}[0.94\linewidth]{oan_propio}{La ventana \menu{Dispositivos} con un telescopio, una cámara y una máscara
 propios elegidos (marcados con ★).}
 \item Los \textbf{equipos}: los del OAN y los tuyos, marcados con ★. Haz clic en uno para elegirlo.
 \item \boton{+ Propio…} agrega uno nuevo en esa fila.
 \item \boton{Quitar} borra el equipo propio elegido (los del OAN no se pueden quitar).
-\item \campo{Grabé en video} y el ancho del video, tomado del video cargado.
-\item El \textbf{resultado}: la escala de placa, $D$, $B$, la focal, el píxel (efectivo, si es video) y una nota de cada equipo.
+\item La nota del ancho del video: con una cámara astronómica como la ASI120MM, el ancho del video no cambia la escala.
+\item El \textbf{resultado}, con las notas de tus equipos.
 \item \botonp{Aplicar} pasa los valores a \menu{Parámetros}.
 \end{capturam}
 
@@ -67,17 +86,18 @@ Con \boton{+ Propio…} se abre un formulario según la fila:
 
 \begin{description}[style=nextline,leftmargin=1.2em,font=\bfseries\color{acentoosc}]
 \item[Telescopio] Nombre, apertura (10 a 2000~mm) y distancia focal (50 a 20\,000~mm).
-\item[Cámara] Nombre, ancho del sensor (1 a 60~mm) y ancho del sensor en píxeles. Si es una cámara de fotos o un
-celular, marca \campo{El video sale con menos píxeles que el sensor} y escribe el ancho del video.
+\item[Cámara] Nombre, tipo (\campo{Cámara astronómica} o \campo{Cámara de fotos o celular}), ancho del sensor (1 a
+60~mm) y ancho del sensor en píxeles. Para una cámara de fotos, además, el ancho habitual de sus videos: se usa solo
+mientras no hay un video cargado, porque al abrir uno manda su ancho real.
 \item[Máscara] Nombre, $D$ y $B$. TurbuLENS no deja guardar una máscara con $B \le D$, porque los orificios se tocarían.
 \end{description}
 
 \begin{capturam}[0.62\linewidth]{dispositivo_propio}{El formulario de una cámara propia.}
 \item El nombre con que aparecerá en la lista.
+\item El tipo de cámara.
 \item El ancho del sensor, en mm.
 \item El ancho del sensor, en píxeles.
-\item Márcala si es una cámara de fotos o un celular.
-\item El ancho del video en píxeles.
+\item El ancho habitual del video (solo para cámaras de fotos y celulares).
 \end{capturam}
 
 Los equipos propios quedan guardados en la configuración de TurbuLENS de tu computador: aparecen la próxima vez que
@@ -97,18 +117,20 @@ Un club de astronomía mide con un refractor de 80~mm f/6 (focal de 480~mm), una
 \begin{enumerate}
 \item En \boton{Dispositivos}, \boton{+ Propio…} en la fila del telescopio: «Refractor 80 mm f/6», apertura 80~mm, focal
 480~mm.
-\item \boton{+ Propio…} en la fila de la cámara: «ZWO ASI120MM», 4,8~mm y 1280~px. La casilla del video queda desmarcada:
-una cámara astronómica graba con todos sus píxeles.
+\item \boton{+ Propio…} en la fila de la cámara: «ZWO ASI120MM», \campo{Cámara astronómica}, 4,8~mm y 1280~px. Una
+cámara astronómica graba con todos sus píxeles.
 \item \boton{+ Propio…} en la fila de la máscara: «Máscara del club», $D = 2$~cm, $B = 7$~cm.
 \item El resultado se ve al instante:
 \[
 p = \frac{4{,}8\ \text{mm}}{1280\ \text{px}} = 3{,}75\ \text{µm},\qquad
 s = \frac{206{,}265 \times 3{,}75}{480} = 1{,}611\,''/\text{px}.
 \]
-\item \botonp{Aplicar}. En \menu{Parámetros}, \boton{Guardar…} en la fila del perfil: «Club: refractor 80 + ASI120».
+\item \botonp{Aplicar}. En \menu{Parámetros} queda escrito el montaje: «✓ Refractor 80 mm f/6 + ZWO ASI120MM · D = 2~cm,
+B = 7~cm · escala 1,611″/px».
 \end{enumerate}
 
-La próxima noche basta con elegir el perfil.
+La próxima noche no hay que hacer nada más: TurbuLENS abre con ese montaje aplicado. Si otro día mides con otro equipo,
+lo eliges en \boton{Dispositivos}.
 
 \begin{cuidado}[Celular en el ocular.]
 Si grabas con un celular apoyado en el ocular (fotografía afocal), la escala depende del ocular, del celular y de su
@@ -155,7 +177,7 @@ Aquí puedes dejar la máscara puesta: los dos puntos se mueven igual.
 
 \begin{pasos}[Lista de chequeo]
 \begin{itemize}[label=$\square$,leftmargin=1.4em]
-\item El perfil de tu montaje está guardado, o tienes a mano la focal, el sensor y $D$ y $B$.
+\item Tus equipos están en \boton{Dispositivos}, o tienes a mano la focal, el sensor y $D$ y $B$.
 \item La cámara graba al máximo de cuadros por segundo posible, con la exposición más corta que deje ver bien los dos
 puntos y la ganancia (o el ISO) necesaria para que no se saturen.
 \item Si es una cámara de fotos: sabes a qué resolución graba (1920 o 1280 de ancho).

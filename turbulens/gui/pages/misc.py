@@ -7,7 +7,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
-from ... import (APP_NAME, COURSE, AUTHOR, AUTHOR_ROLE, AUTHORS, INSTITUTION, LICENSE_NAME, LICENSE_SUMMARY, REPO_URL, __version__,
+from ... import (APP_NAME, COURSE, AUTHORS, INSTITUTION, LICENSE_NAME, LICENSE_SUMMARY, REPO_URL, __version__,
                  SCALE_LINKS, citation_apa, citation_bibtex)
 from ..theme import theme
 from ... import i18n
@@ -100,8 +100,8 @@ class StartPage(QWidget):
         cards.addLayout(grid, 4)
         cards.addStretch(1)
         lay.addLayout(cards)
-        n = label("Los modos de medición y educativo comparten el historial y los perfiles de equipo: lo que guardes en uno lo "
-                  "ves en el otro.", "muted")
+        n = label("Los modos de medición y educativo comparten el historial y los equipos: lo que guardes en uno lo ves en "
+                  "el otro.", "muted")
         n.setAlignment(Qt.AlignCenter)
         lay.addWidget(n)
         lay.addStretch(1)

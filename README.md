@@ -9,14 +9,14 @@ Observatorio Astronómico Nacional · Universidad Nacional de Colombia</p>
 
 ## Descarga
 
-**Versión actual: 1.5.1.** Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: **no hay que instalar Python ni nada más**. Funciona en **español, inglés y portugués**.
+**Versión actual: 1.6.0.** Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: **no hay que instalar Python ni nada más**. Funciona en **español, inglés y portugués**.
 
 | Sistema | Descarga directa | Se abre con |
 |---|---|---|
-| Windows 10/11 | [TurbuLENS-v1.5.1-Windows-x64.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.5.1/TurbuLENS-v1.5.1-Windows-x64.zip) | `TurbuLENS.exe` |
-| Mac con Apple Silicon | [TurbuLENS-v1.5.1-macOS-AppleSilicon.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.5.1/TurbuLENS-v1.5.1-macOS-AppleSilicon.zip) | `TurbuLENS.app` |
-| Mac con Intel | [TurbuLENS-v1.5.1-macOS-Intel.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.5.1/TurbuLENS-v1.5.1-macOS-Intel.zip) | `TurbuLENS.app` |
-| Linux | [TurbuLENS-v1.5.1-Linux-x64.tar.gz](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.5.1/TurbuLENS-v1.5.1-Linux-x64.tar.gz) | `TurbuLENS` |
+| Windows 10/11 | [TurbuLENS-v1.6.0-Windows-x64.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.0/TurbuLENS-v1.6.0-Windows-x64.zip) | `TurbuLENS.exe` |
+| Mac con Apple Silicon | [TurbuLENS-v1.6.0-macOS-AppleSilicon.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.0/TurbuLENS-v1.6.0-macOS-AppleSilicon.zip) | `TurbuLENS.app` |
+| Mac con Intel | [TurbuLENS-v1.6.0-macOS-Intel.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.0/TurbuLENS-v1.6.0-macOS-Intel.zip) | `TurbuLENS.app` |
+| Linux | [TurbuLENS-v1.6.0-Linux-x64.tar.gz](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.0/TurbuLENS-v1.6.0-Linux-x64.tar.gz) | `TurbuLENS` |
 
 Las notas de cada versión y las versiones anteriores están en **[Releases](https://github.com/DiegoCagua/TurbuLENS/releases)**.
 
@@ -24,13 +24,13 @@ Las notas de cada versión y las versiones anteriores están en **[Releases](htt
 
 ## Qué hace
 
-📘 **Manual completo** (uso paso a paso, medir con tu propio equipo, fundamentos y código): [docs/Manual_TurbuLENS_v1.5.1.pdf](docs/Manual_TurbuLENS_v1.5.1.pdf). También viene dentro de cada descarga.
+📘 **Manual completo** (uso paso a paso, medir con tu propio equipo, fundamentos y código): [docs/Manual_TurbuLENS_v1.6.0.pdf](docs/Manual_TurbuLENS_v1.6.0.pdf). También viene dentro de cada descarga.
 
 **Medición del seeing** (mediciones reales con un DIMM)
 
 1. **Video**: abre cientos de formatos (MOV, MP4, AVI, MKV, WMV, MTS, WebM, SER, FITS, …) con FFmpeg incluido, también de cámaras astronómicas de 16 bits. Arrastra el archivo a la ventana o búscalo.
 2. **Recorte y tramo**: dibuja la región de la estrella **como en Paint** (arrastrar, mover, cuadritos para cambiar el tamaño, zoom con la rueda) o pulsa *Ajustar a la estrella*. Elige el tramo con una línea de tiempo: `<<` `>>` reproducen a velocidad constante (0.25× a 32× respecto al video real), `<` `>` mueven un cuadro, `[ Entrada` y `Salida ]` marcan el tramo, *Ir a* salta a un cuadro o a un minuto.
-3. **Parámetros**: botón **Dispositivos (OAN y propios)** con los telescopios, cámaras y máscaras del observatorio y **los tuyos** (se agregan con *+ Propio…* y quedan guardados); diámetro y separación de los orificios y longitud de onda (con unidades y el rango permitido a la vista), escala de placa (con calculadora y el píxel efectivo del video), altura de la estrella, calibración opcional con **dark y flat** y **perfiles de equipo** para no escribir nada dos veces. Si cambias estos valores después de procesar, el seeing se recalcula al instante.
+3. **Parámetros**: botón **Dispositivos (OAN y propios)** con los **montajes del observatorio** (Celestron 8SE + Nikon D5600, CPC 9.25″ + SBIG ST-402ME, Meade 10″ + Nikon D5600, Canon T5i o QHY174M-GPS, CGE Pro 1100 + SBIG ST-2000XM), sus telescopios, cámaras y máscaras por separado y **los tuyos** (se agregan con *+ Propio…* y quedan guardados); diámetro y separación de los orificios y longitud de onda (con unidades y el rango permitido a la vista), escala de placa (con calculadora y el píxel efectivo del video), altura de la estrella y calibración opcional con **dark y flat**. TurbuLENS **recuerda el último montaje** y lo usa al abrir; con una cámara de fotos recalcula la escala según el ancho de cada video. Si cambias estos valores después de procesar, el seeing se recalcula al instante.
 4. **Procesar**: no empieza sin escala de placa (lo avisa). Separa el video en imágenes recortadas y **seguidas** (la región encuentra a la estrella, se recentra en cada cuadro y ajusta su tamaño al de los spots), en PNG, TIFF 16 bits, JPG, un cubo NumPy o un cubo FITS, y mide los dos puntos en cada cuadro.
 5. **Resultados**: seeing (longitudinal, transversal y promedio), r₀, corrección al cenit, animación de los centroides, histograma con la curva normal, σ segundo a segundo, diagrama del movimiento diferencial y las **correlaciones r** que dicen si los datos se comportan como turbulencia. Las gráficas leen el valor bajo el cursor y se guardan con clic derecho. Si no se detectó la estrella, las gráficas quedan vacías con un aviso.
 6. **Historial**: base de datos local para comparar noches y épocas del año, con etiquetas y notas; es el mismo en los modos medición y educativo. Al salir o al cambiar de video, TurbuLENS pregunta si quieres guardar el análisis.
@@ -74,7 +74,7 @@ La ventana se abre maximizada (F11 para pantalla completa sin bordes, Esc para s
 
 ### Medir con tu propio equipo
 
-TurbuLENS no está atado a los equipos del OAN. En *Parámetros → Dispositivos (OAN y propios)* pulsa **+ Propio…** y agrega tu telescopio (apertura y focal), tu cámara (ancho del sensor en mm y en píxeles; si es una cámara de fotos o un celular, también el ancho del video) y tu máscara (D y B). Quedan guardados y marcados con ★. Después, en *Perfil*, pulsa **Guardar…** para guardar el montaje completo y cargarlo con un clic la próxima vez. También puedes escribir D, B y la escala directamente y usar la calculadora *Calcular…*.
+TurbuLENS no está atado a los equipos del OAN. En *Parámetros → Dispositivos (OAN y propios)* pulsa **+ Propio…** y agrega tu telescopio (apertura y focal), tu cámara (astronómica, o de fotos o celular; ancho del sensor en mm y en píxeles) y tu máscara (D y B). Quedan guardados y marcados con ★. Al pulsar **Aplicar**, ese montaje queda puesto también para la próxima vez que abras TurbuLENS. También puedes escribir D, B y la escala directamente y usar la calculadora *Calcular…*.
 
 ## Cómo funciona
 
@@ -137,14 +137,14 @@ Construido con Python, NumPy, PySide6 (Qt), PyAV (FFmpeg), Pillow, openpyxl y py
 
 Si usas TurbuLENS en un trabajo, informe, clase o publicación, da crédito a los autores:
 
-> Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.5.1) [Software]. Observatorio Astronómico Nacional, Universidad Nacional de Colombia. https://github.com/DiegoCagua/TurbuLENS
+> Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.0) [Software]. Observatorio Astronómico Nacional, Universidad Nacional de Colombia. https://github.com/DiegoCagua/TurbuLENS
 
 ```bibtex
 @software{cagua_lozada_turbulens_2026,
   author    = {Cagua Lozada, Diego Fernando and Cruz Ospina, Fredy Esteban and Pinto Sanabria, Saray Juliana and López Hernández, José Alejandro},
   title     = {TurbuLENS: medición del seeing con un DIMM y enseñanza de la estadística},
   year      = {2026},
-  version   = {1.5.1},
+  version   = {1.6.0},
   publisher = {Observatorio Astronómico Nacional, Universidad Nacional de Colombia},
   url       = {https://github.com/DiegoCagua/TurbuLENS}
 }

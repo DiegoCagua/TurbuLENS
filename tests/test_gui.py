@@ -181,3 +181,106 @@ def test_device_chips_wrap_instead_of_clipping(app, errors, tmp_path):
         assert b.width() >= b.sizeHint().width()  # ninguna ficha queda más angosta que su texto
     g.close()
     assert not errors
+
+
+def test_help_popup_opens_on_the_screen_of_its_button(app, errors, tmp_path):
+    """La ventana de ayuda de «!» aparece junto a su botón y dentro de la pantalla, no en otro monitor."""
+    from turbulens.gui.widgets import HelpButton, HelpPopup
+
+    w = make_window(tmp_path)
+    w.set_mode("analisis")
+    w.go("parametros")
+    QApplication.processEvents()
+    btns = [b for b in w.findChildren(HelpButton) if b.isVisible()]
+    assert btns
+    b = btns[0]
+    b._show()
+    QApplication.processEvents()
+    pops = [p for p in QApplication.topLevelWidgets() if isinstance(p, HelpPopup) and p.isVisible()]
+    assert pops
+    pop = pops[-1]
+    avail = b.screen().availableGeometry()
+    assert avail.contains(pop.frameGeometry().topLeft()) and avail.contains(pop.frameGeometry().bottomRight())
+    anchor = b.mapToGlobal(QPoint(0, 0))
+    assert abs(pop.y() - (anchor.y() + b.height())) < 40 or pop.geometry().bottom() <= anchor.y()
+    pop.close()
+    w.close()
+    assert not errors
+
+
+def test_oan_devices_dialog_montages(app, errors, tmp_path):
+    """Los montajes del OAN fijan telescopio y cámara; la escala depende del ancho del video solo en cámaras de fotos."""
+    from turbulens.core import devices
+    from turbulens.gui.oan import OanDevicesDialog
+
+    d = OanDevicesDialog(None)
+    d.show()
+    QApplication.processEvents()
+    for tel_id, cam_id in devices.MONTAGES:
+        d.montages.buttons[f"{tel_id}|{cam_id}"].click()
+        QApplication.processEvents()
+        tel, cam, mask, vw, scale = d.selection()
+        assert (tel.key, cam.key) == (tel_id, cam_id)
+        assert (vw is not None) == cam.video
+        assert scale == pytest.approx(devices.plate_scale(tel, cam, vw))
+    d.montages.buttons["cge11|st2000"].click()
+    assert d.selection()[4] == pytest.approx(0.545, abs=0.002)
+    d.close()
+    assert not errors
+
+
+def test_parameters_remember_last_montage(app, errors, tmp_path):
+    """«Calcular…» empieza cerrado; el último montaje aplicado vuelve al abrir TurbuLENS otra vez."""
+    from turbulens.core import devices as dv
+
+    w = make_window(tmp_path)
+    w.set_mode("analisis")
+    w.go("parametros")
+    pp = w.page_by_key["parametros"]
+    assert not pp.calc_b.isChecked()
+    tel, cam, mask = dv.by_key(dv.TELESCOPES, "cge11"), dv.by_key(dv.CAMERAS, "st2000"), dv.MASKS[0]
+    pp._apply_setup(tel, cam, mask, None, dv.plate_scale(tel, cam))
+    assert w.session.params.scale_arcsec_px == pytest.approx(0.545, abs=0.001)
+    w.close()
+
+    w2 = make_window(tmp_path)
+    w2.set_mode("analisis")
+    w2.go("parametros")
+    pp2 = w2.page_by_key["parametros"]
+    assert w2.session.params.scale_arcsec_px == pytest.approx(0.545, abs=0.001)
+    assert pp2._setup and pp2._setup["tel"] == "cge11" and pp2._setup["cam"] == "st2000"
+    assert "CGE" in pp2.oan_msg.text() and not pp2.calc_b.isChecked()
+    assert pp2.cam.currentData()["key"] == "st2000" and pp2.cam_kind.value() == "astro"
+    names = [pp2.cam.itemText(i) for i in range(pp2.cam.count())]
+    assert "SBIG ST-402ME" in names and "ZWO ASI290MM" in names  # las del OAN y algunas comunes
+    w2.session.params.scale_arcsec_px = 1.0  # la escala cambió por otro camino: el aviso del montaje ya no vale
+    pp2.refresh()
+    assert pp2.oan_msg.isHidden()
+    w2.close()
+    assert not errors
+
+
+def test_photo_camera_scale_follows_video_width(app, errors, tmp_path):
+    """Con una cámara de fotos, abrir un video de otro ancho recalcula la escala y respeta D y B escritos a mano."""
+    from synthetic import make_video
+
+    from turbulens.core import devices as dv
+
+    w = make_window(tmp_path)
+    w.set_mode("analisis")
+    w.go("parametros")
+    pp = w.page_by_key["parametros"]
+    tel, cam, mask = dv.by_key(dv.TELESCOPES, "8se"), dv.by_key(dv.CAMERAS, "d5600"), dv.by_key(dv.MASKS, "grupo8")
+    pp._apply_setup(tel, cam, mask, 1920, dv.plate_scale(tel, cam, 1920))
+    assert w.session.params.scale_arcsec_px == pytest.approx(1.242, abs=0.001)
+    pp.D.setValue(3.0)
+    vid = str(tmp_path / "v960.mkv")
+    make_video(vid, n=20, w=960, h=540)
+    w.page_by_key["video"].open(vid)
+    QApplication.processEvents()
+    assert w.session.params.scale_arcsec_px == pytest.approx(2.485, abs=0.001)
+    assert w.session.params.D_cm == pytest.approx(3.0)
+    w.go("parametros")
+    assert "960" in pp.oan_msg.text() and not pp.oan_msg.isHidden()
+    w.close()
+    assert not errors

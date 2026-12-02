@@ -7,7 +7,13 @@ HERE = os.path.dirname(__file__)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
+import tempfile
+
 import pytest
+
+# La configuración de TurbuLENS (QSettings) de las pruebas va a una carpeta temporal: así no se mezcla con la del
+# usuario ni depende de lo que otra prueba haya guardado antes.
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="turbulens-config-")
 
 
 @pytest.fixture(autouse=True)

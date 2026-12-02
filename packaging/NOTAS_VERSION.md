@@ -1,20 +1,29 @@
-## TurbuLENS 1.5.1
+## TurbuLENS 1.6.0
 
 Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: no hay que instalar nada más. Funciona en **español, inglés y portugués**.
 
 | Sistema | Archivo | Se abre con |
 |---|---|---|
-| Windows 10/11 (64 bits) | `TurbuLENS-v1.5.1-Windows-x64.zip` | `TurbuLENS.exe` |
-| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.5.1-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
-| Mac con Intel | `TurbuLENS-v1.5.1-macOS-Intel.zip` | `TurbuLENS.app` |
-| Linux (64 bits) | `TurbuLENS-v1.5.1-Linux-x64.tar.gz` | `TurbuLENS` |
+| Windows 10/11 (64 bits) | `TurbuLENS-v1.6.0-Windows-x64.zip` | `TurbuLENS.exe` |
+| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.6.0-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
+| Mac con Intel | `TurbuLENS-v1.6.0-macOS-Intel.zip` | `TurbuLENS.app` |
+| Linux (64 bits) | `TurbuLENS-v1.6.0-Linux-x64.tar.gz` | `TurbuLENS` |
 
 ### En esta versión
-- **José Alejandro López Hernández** se suma como autor. Los cuatro autores aparecen de la misma forma en *Acerca de*, en
-  el manual, en la licencia y en la cita: Diego Fernando Cagua Lozada, Fredy Esteban Cruz Ospina, Saray Juliana Pinto
-  Sanabria y José Alejandro López Hernández.
+- **Montajes del OAN** en *Dispositivos*: con un clic se eligen el telescopio y la cámara que se usan juntos en el observatorio.
+  - Celestron CPC 9.25″ + SBIG ST-402ME (la de los filtros BVI y el espectrógrafo DSS-7): 0,790″/px.
+  - Meade 10″ + Nikon D5600, Canon T5i o QHY174M-GPS: 1,010, 0,958 y 0,483″/px.
+  - Celestron CGE Pro 1100 (11″) + SBIG ST-2000XM: 0,545″/px.
+  - Celestron NexStar 8SE + Nikon D5600, el montaje del grupo: 1,242″/px.
+- **TurbuLENS recuerda el último montaje** que aplicaste, con D, B, λ y la escala, y lo usa al abrir el programa. Con una cámara de fotos, si abres un video de otro tamaño, la escala se recalcula sola con el nuevo ancho. Esto reemplaza a los perfiles.
+- El tipo de cámara (**de fotos o celular** / **astronómica**) lo pone la cámara elegida; el ancho del video se toma siempre del video cargado.
+- La calculadora de la escala (*Calcular…*) empieza cerrada.
+- Las ventanas de ayuda (**!**) se abren junto a su botón y en la misma pantalla, también con varios monitores o con la barra de tareas a un lado.
+- Flechas visibles en las listas desplegables y en los campos numéricos, en los dos temas.
+- Satélite: si no se puede leer ninguna imagen (sin internet o sin datos para esas horas), lo dice así y no crea una carpeta de resultados vacía; si un canal falla a mitad de la serie, la serie sigue y la tabla indica qué canal faltó.
+- Las gráficas guardadas como PNG se proponen en la última carpeta usada.
 
-Lo que trajo la 1.5.0:
+Lo que trajo la 1.5 (en la 1.5.1 se sumó **José Alejandro López Hernández** como autor):
 
 ### Medición del seeing
 - El modo de mediciones se llama ahora **Medición del seeing** (antes «Análisis científico»).
@@ -22,7 +31,7 @@ Lo que trajo la 1.5.0:
 - Un análisis se puede **guardar en el historial varias veces** (con otra etiqueta o después de cambiar los parámetros). Si cierras TurbuLENS, abres otro video o procesas de nuevo con un análisis sin guardar, te pregunta si quieres guardarlo.
 - Si en el tramo no se detectan los dos puntos de la estrella, las gráficas quedan **vacías** con un aviso que dice qué revisar.
 - El informe PDF completo trae los valores y las gráficas; la explicación de cómo leer las correlaciones *r* está en la lección 8 del modo educativo, con los números de tu análisis.
-- **Equipos propios**: en *Dispositivos (OAN y propios)* agregas tu telescopio, tu cámara o tu máscara; quedan guardados junto a los del OAN. Junto con los perfiles, sirve para medir con cualquier montaje.
+- **Equipos propios**: en *Dispositivos (OAN y propios)* agregas tu telescopio, tu cámara o tu máscara; quedan guardados junto a los del OAN.
 - Al lado de D, B y λ se ve el rango de valores permitido.
 - Las gráficas leen el valor del punto bajo el cursor; con clic derecho se guardan como PNG o se copian, y con doble clic se ven en grande.
 
@@ -49,4 +58,4 @@ Lo que trajo la 1.5.0:
 
 La primera vez, Windows puede mostrar «Windows protegió su PC»: pulsa *Más información → Ejecutar de todas formas*. En Mac, abre la app con clic derecho → *Abrir*.
 
-Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.5.1) [Software]. https://github.com/DiegoCagua/TurbuLENS
+Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.0) [Software]. https://github.com/DiegoCagua/TurbuLENS

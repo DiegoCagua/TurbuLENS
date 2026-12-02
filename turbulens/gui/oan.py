@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QCheckBox, QDialog, QFormLayout, QGridLayout, QLineEdit, QSpinBox, QVBoxLayout
+from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtWidgets import QDialog, QFormLayout, QGridLayout, QLineEdit, QSpinBox, QVBoxLayout
 
 from ..core import devices as dv
 from ..i18n import num, tr
@@ -44,7 +44,7 @@ class CustomDeviceDialog(QDialog):
         titles = {"tel": "Telescopio propio", "cam": "Cámara propia", "mask": "Máscara propia"}
         self.setWindowTitle(tr(titles[kind]))
         self.setModal(True)
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(580 if kind == "cam" else 520)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(18, 16, 18, 16)
         lay.setSpacing(10)
@@ -67,21 +67,23 @@ class CustomDeviceDialog(QDialog):
             self.wpx.setRange(64, 20000)
             self.wpx.setValue(1280)
             self.wpx.setSuffix(" px")
-            self.video = QCheckBox(tr("El video sale con menos píxeles que el sensor"))
+            self.kind_c = ChipGroup([("astro", "Cámara astronómica"), ("foto", "Cámara de fotos o celular")], wrap=True)
+            self.kind_c.set_value("astro")
             self.vw = QSpinBox()
             self.vw.setRange(64, 20000)
             self.vw.setValue(1920)
             self.vw.setSuffix(" px")
             self.vw.setEnabled(False)
-            self.video.toggled.connect(self.vw.setEnabled)
+            self.kind_c.changed.connect(lambda *_: self.vw.setEnabled(self.kind_c.value() == "foto"))
+            f.addRow(tr("Tipo"), self.kind_c)
             f.addRow(tr("Ancho del sensor"), self.sw)
             f.addRow(tr("Ancho del sensor en píxeles"), self.wpx)
-            f.addRow(self.video)
-            f.addRow(tr("Ancho del video"), self.vw)
+            f.addRow(tr("Ancho habitual del video"), self.vw)
             hint = ("El píxel es el ancho del sensor dividido entre su número de píxeles (ej. 6,4 mm ÷ 1280 px = 5 µm). "
-                    "Las cámaras de fotos y los celulares guardan el video a menor resolución que el sensor: marca la "
-                    "casilla y escribe el ancho del video (1920 px en Full HD). Las cámaras astronómicas suelen grabar "
-                    "con todo el sensor; en ese caso déjala desmarcada.")
+                    "Las cámaras de fotos y los celulares guardan el video con menos píxeles que el sensor, así que la "
+                    "escala se calcula con el ancho del video: se toma del video que abras, y el ancho habitual "
+                    "(1920 px en Full HD) se usa solo mientras no hay video cargado. Las cámaras astronómicas graban "
+                    "con los píxeles reales del sensor.")
         else:
             self.D = _spin(0.1, 100, 2.5, 2, "cm")
             self.B = _spin(0.2, 300, 14.0, 2, "cm")
@@ -107,9 +109,10 @@ class CustomDeviceDialog(QDialog):
             return dv.Telescope(key, n, self.ap.value(), self.focal.value(), "Telescopio propio.")
         if self.kind == "cam":
             w = self.wpx.value()
-            vids = (self.vw.value(),) if self.video.isChecked() else ()
+            photo = self.kind_c.value() == "foto"
+            vids = (self.vw.value(),) if photo else ()
             return dv.Camera(key, n, self.sw.value(), self.sw.value() * 2 / 3, w, round(w * 2 / 3),
-                             self.video.isChecked(), vids, "Cámara propia.")
+                             photo, vids, "Cámara propia.")
         return dv.Mask(key, n, self.D.value(), self.B.value(), "Máscara propia.")
 
 
@@ -124,31 +127,36 @@ class OanDevicesDialog(QDialog):
         lay.setContentsMargins(18, 16, 18, 16)
         lay.setSpacing(12)
         lay.addWidget(label("Dispositivos del OAN y propios", "h1"))
-        lay.addWidget(label("Elige el telescopio, la cámara y la máscara: TurbuLENS llena D, B y la escala de placa. "
-                            "Con «+ Propio» agregas tus equipos; quedan guardados para la próxima vez.", "muted", wrap=True))
+        lay.addWidget(label("Elige un montaje del OAN o el telescopio, la cámara y la máscara por separado: TurbuLENS "
+                            "llena D, B y la escala de placa, y los recuerda para la próxima vez. Con «+ Propio» agregas "
+                            "tus equipos.", "muted", wrap=True))
         self.ctel, self.ccam, self.cmask = load_custom()
         self.g = QGridLayout()
         self.g.setHorizontalSpacing(12)
         self.g.setVerticalSpacing(10)
-        self.as_video = QCheckBox(tr("Grabé en video"))
-        parts = (last or "").split(",")
-        self.as_video.setChecked(not (len(parts) > 3 and parts[3] == "0"))
+        names_t = {t.key: t.name for t in dv.TELESCOPES}
+        names_c = {c.key: c.name for c in dv.CAMERAS}
+        self.montages = ChipGroup([(f"{t}|{c}", f"{names_t[t]} + {names_c[c]}") for t, c in dv.MONTAGES], columns=2)
+        self.montages.changed.connect(self._pick_montage)
+        self.g.addWidget(label("Montajes del OAN"), 0, 0)
+        self.g.addWidget(self.montages, 0, 1, 1, 2)
         self.vw = QSpinBox()
         self.vw.setRange(64, 20000)
         self.vw.setSuffix(" px")
         self.vw.setValue(int(video_width or 1920))
-        self.vw_note = label("tomado del video cargado" if video_width else "ancho del video (Full HD = 1920)", "small")
+        self.vw.setFixedWidth(130)
+        self.vw_note = label("", "small", wrap=True)
         self.rows = {}
-        for r, (kind, title) in enumerate((("tel", "Telescopio"), ("cam", "Cámara"), ("mask", "Máscara"))):
+        for r, (kind, title) in enumerate((("tel", "Telescopio"), ("cam", "Cámara"), ("mask", "Máscara")), start=1):
             self.g.addWidget(label(title), r, 0)
             add_b = button("+ Propio…", slot=lambda *_, k=kind: self._add(k), tip="Agregar un equipo propio")
             del_b = button("Quitar", slot=lambda *_, k=kind: self._remove(k), tip="Quitar el equipo propio elegido")
             self.rows[kind] = {"add": add_b, "del": del_b, "chips": None}
             self.g.addLayout(hbox(add_b, del_b), r, 2)
-        self.g.addWidget(label("Video"), 3, 0)
-        self.g.addLayout(hbox(self.as_video, 12, self.vw, self.vw_note, "stretch"), 3, 1, 1, 2)
+        self.g.addWidget(label("Ancho del video"), 4, 0)
+        self.g.addLayout(hbox(self.vw, 12, self.vw_note, 1), 4, 1, 1, 2)
         self.g.setColumnStretch(1, 1)
-        self._build_chips(parts)
+        self._build_chips((last or "").split(","))
         card = Card(margins=(14, 12, 14, 12))
         card.add(self.g)
         lay.addWidget(card)
@@ -159,8 +167,32 @@ class OanDevicesDialog(QDialog):
         lay.addWidget(self.result)
         self.ok_b = button("Aplicar", "primary", self.accept)
         lay.addLayout(hbox("stretch", button("Cancelar", slot=self.reject), self.ok_b))
-        self.as_video.toggled.connect(self._update)
         self.vw.valueChanged.connect(self._update)
+        self._update()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        QTimer.singleShot(0, self._fit)
+
+    def _fit(self):
+        """Las fichas en varias líneas piden más alto después del primer reparto: la ventana crece lo necesario."""
+        for _ in range(3):
+            self.layout().activate()
+            hfw = self.heightForWidth(self.width()) if self.layout().hasHeightForWidth() else -1
+            need = max(self.layout().minimumSize().height(), hfw)
+            if self.height() >= need:
+                break
+            self.resize(self.width(), need)
+
+    def _pick_montage(self):
+        key = self.montages.value()
+        if not key or getattr(self, "_syncing", False):
+            return
+        tel, cam = key.split("|")
+        self._syncing = True
+        self.rows["tel"]["chips"].set_value(tel)
+        self.rows["cam"]["chips"].set_value(cam)
+        self._syncing = False
         self._update()
 
     # ------------------------------------------------------------------ listas
@@ -170,6 +202,7 @@ class OanDevicesDialog(QDialog):
     def _build_chips(self, wanted=None):
         lists = self._lists()
         for r, kind in enumerate(("tel", "cam", "mask")):
+            row = r + 1
             old = self.rows[kind]["chips"]
             cur = wanted[r] if wanted and len(wanted) > r else (old.value() if old else "")
             if old is not None:
@@ -181,7 +214,9 @@ class OanDevicesDialog(QDialog):
             chips.set_value(cur if dv.by_key(items, cur) else items[0].key)
             chips.changed.connect(self._update)
             self.rows[kind]["chips"] = chips
-            self.g.addWidget(chips, r, 1)
+            self.g.addWidget(chips, row, 1)
+        if self.isVisible():
+            QTimer.singleShot(0, self._fit)
 
     def _add(self, kind):
         dlg = CustomDeviceDialog(self, kind)
@@ -209,29 +244,39 @@ class OanDevicesDialog(QDialog):
 
     # ------------------------------------------------------------------ selección
     def selection(self):
+        """(telescopio, cámara, máscara, ancho del video o None, escala en ″/px)."""
         lists = self._lists()
         tel = dv.by_key(lists["tel"], self.rows["tel"]["chips"].value())
         cam = dv.by_key(lists["cam"], self.rows["cam"]["chips"].value())
         mask = dv.by_key(lists["mask"], self.rows["mask"]["chips"].value())
-        as_video = cam.video and self.as_video.isChecked()
-        vw = self.vw.value() if as_video else None
-        return tel, cam, mask, as_video, vw, dv.plate_scale(tel, cam, vw, as_video)
+        vw = self.vw.value() if cam.video else None  # solo las cámaras de fotos reducen el sensor en el video
+        return tel, cam, mask, vw, dv.plate_scale(tel, cam, vw)
 
     def _update(self, *_):
-        tel, cam, mask, as_video, vw, scale = self.selection()
+        if getattr(self, "_syncing", False):
+            return
+        tel, cam, mask, vw, scale = self.selection()
         for kind, x in (("tel", tel), ("cam", cam), ("mask", mask)):
             self.rows[kind]["del"].setEnabled(x.key.startswith("u:"))
-        self.as_video.setEnabled(cam.video)
-        self.vw.setEnabled(as_video)
+        self._syncing = True
+        if f"{tel.key}|{cam.key}" in self.montages.buttons:
+            self.montages.set_value(f"{tel.key}|{cam.key}")
+        else:
+            self.montages.clear()
         if cam.video and cam.video_widths and not self.video_width and getattr(self, "_last_cam", None) != cam.key:
-            self.vw.blockSignals(True)
             self.vw.setValue(cam.video_widths[0])
-            self.vw.blockSignals(False)
-            vw = self.vw.value() if as_video else None
-            scale = dv.plate_scale(tel, cam, vw, as_video)
+        self._syncing = False
+        tel, cam, mask, vw, scale = self.selection()
         self._last_cam = cam.key
-        px = cam.effective_pixel_um(vw, as_video)
-        how = (tr("píxel efectivo = {} mm ÷ {} px = {} µm").format(num(cam.sensor_w_mm, 2), vw, num(px, 2)) if as_video
+        self.vw.setEnabled(cam.video)
+        if cam.video:
+            self.vw_note.setText(tr("Tomado del video cargado.") if self.video_width else
+                                 tr("Sin video cargado: Full HD son 1920 px. Al abrir el video se usa su ancho real."))
+        else:
+            self.vw_note.setText(tr("La {} graba con los píxeles reales del sensor: el ancho del video no cambia la "
+                                    "escala.").format(cam.name))
+        px = cam.effective_pixel_um(vw)
+        how = (tr("píxel efectivo = {} mm ÷ {} px = {} µm").format(num(cam.sensor_w_mm, 2), vw, num(px, 2)) if vw
                else tr("píxel del sensor = {} µm").format(num(px, 2)))
         acc = theme.pal["accent"]
         d = "" if not mask.D_cm else tr("D = {} cm · B = {} cm · ").format(num(mask.D_cm, 1), num(mask.B_cm, 1))

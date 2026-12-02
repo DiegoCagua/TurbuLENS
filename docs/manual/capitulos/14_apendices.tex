@@ -1,8 +1,8 @@
 % ================================================================================================ apéndices
 \chapter{Equipos del OAN}\label{ap:oan}
 
-Estos son los equipos que trae \boton{Dispositivos}. Los datos de los telescopios son los nominales del fabricante;
-comprueba la focal de tu tubo en su etiqueta.
+Estos son los equipos que trae \boton{Dispositivos}. Los cuatro telescopios son Schmidt-Cassegrain f/10; sus datos son
+los nominales del fabricante, así que comprueba la focal de tu tubo en su etiqueta.
 
 \begin{table}[H]
 \centering\small
@@ -10,8 +10,10 @@ comprueba la focal de tu tubo en su etiqueta.
 \toprule
 Telescopio & Apertura & Focal & Notas\\
 \midrule
-Celestron NexStar 8SE & 203~mm & 2032~mm (f/10) & Schmidt-Cassegrain; el de las mediciones del grupo.\\
-Meade 10″ (LX200) & 254~mm & 2500~mm (f/10) & Con un reductor f/6,3 la focal es de unos 1600~mm.\\
+Celestron NexStar 8SE & 203~mm & 2032~mm & El de las mediciones del grupo.\\
+Celestron CPC 9.25″ & 235~mm & 2350~mm & En el OAN, con la SBIG ST-402ME.\\
+Meade 10″ (LX200) & 254~mm & 2500~mm & Con un reductor f/6,3, unos 1600~mm.\\
+Celestron CGE Pro 1100 & 279~mm & 2800~mm & De 11″; con la SBIG ST-2000XM.\\
 \bottomrule
 \end{tabularx}
 \caption{Telescopios.}
@@ -21,32 +23,39 @@ Meade 10″ (LX200) & 254~mm & 2500~mm (f/10) & Con un reductor f/6,3 la focal e
 \centering\small
 \begin{tabularx}{\linewidth}{@{}l l r Y@{}}
 \toprule
-Cámara & Sensor & Píxel & En video\\
+Cámara & Sensor & Píxel & Notas\\
 \midrule
-Nikon D5600 & APS-C 23,5~×~15,6~mm, 6000~×~4000 & 3,92~µm & Reduce el sensor a 1920~px: píxel efectivo de 12,24~µm.\\
-Canon T5i (700D) & APS-C 22,3~×~14,9~mm, 5184~×~3456 & 4,30~µm & Reduce el sensor a 1920~px: píxel efectivo de 11,61~µm.\\
-QHY174M-GPS & IMX174, 11,25~×~7,03~mm, 1920~×~1200 & 5,86~µm & Graba con los píxeles reales.\\
+Nikon D5600 & APS-C 23,5~×~15,6~mm, 6000~×~4000 & 3,92~µm & A 1920~px: píxel efectivo de 12,24~µm.\\
+Canon T5i (700D) & APS-C 22,3~×~14,9~mm, 5184~×~3456 & 4,30~µm & A 1920~px: píxel efectivo de 11,61~µm.\\
+QHY174M-GPS & IMX174, 11,25~×~7,03~mm, 1920~×~1200 & 5,86~µm & Píxeles reales.\\
+SBIG ST-402ME & KAF-0402ME, 6,9~×~4,6~mm, 765~×~510 & 9,0~µm & CCD; filtros BVI y espectrógrafo DSS-7.\\
+SBIG ST-2000XM & KAI-2020M, 11,8~×~8,9~mm, 1600~×~1200 & 7,4~µm & CCD; píxeles reales.\\
 \bottomrule
 \end{tabularx}
 \caption{Cámaras.}
 \end{table}
 
-\begin{table}[H]
-\centering\small
-\begin{tabular}{@{}l c c c@{}}
-\toprule
- & Nikon D5600 (video 1920) & Canon T5i (video 1920) & QHY174M-GPS\\
-\midrule
-Celestron NexStar 8SE & 1,242 & 1,179 & 0,595\\
-Meade 10″ (2500~mm) & 1,010 & 0,958 & 0,483\\
-\bottomrule
-\end{tabular}
-\caption{Escalas de placa resultantes, en $''/\text{px}$.}
-\end{table}
-
 \textbf{Máscaras.} La del grupo, para el 8SE, tiene orificios de $D = 4{,}2$~cm separados $B = 14{,}4$~cm. La del
 protocolo «Determina la nitidez del cielo nocturno» de ANDEAN ROAD, para telescopios de 8 pulgadas, $D = 2{,}5$~cm y
 $B = 14$~cm. \emph{Conservar D y B} deja los valores que ya escribiste en \menu{Parámetros}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}l l r@{}}
+\toprule
+Telescopio & Cámara & Escala ($''/\text{px}$)\\
+\midrule
+Celestron NexStar 8SE & Nikon D5600 (video de 1920~px) & 1,242\\
+Celestron CPC 9.25″ & SBIG ST-402ME & 0,790\\
+Meade 10″ (2500~mm) & Nikon D5600 (video de 1920~px) & 1,010\\
+Meade 10″ (2500~mm) & Canon T5i (video de 1920~px) & 0,958\\
+Meade 10″ (2500~mm) & QHY174M-GPS & 0,483\\
+Celestron CGE Pro 1100 & SBIG ST-2000XM & 0,545\\
+\bottomrule
+\end{tabular}
+\caption{Los montajes del OAN y su escala de placa. Con una cámara de fotos y un video de 1280~px, la escala es 1,5 veces
+mayor.}
+\end{table}
 
 % ------------------------------------------------------------------------------------------------ versiones
 \chapter{Historial de versiones}\label{ap:versiones}
@@ -78,6 +87,11 @@ solo de la zona; mapa sobre el recorte; una subcarpeta por evaluación; la pági
 de la imagen; diagnóstico del flat; comparar antes y después.
 \textbf{Manual} nuevo, con la teoría, capturas numeradas y el código comentado.\\
 1.5.1 & José Alejandro López Hernández como autor; los cuatro autores aparecen de la misma forma.\\
+\textbf{1.6.0} & Montajes del OAN en \emph{Dispositivos}: CPC 9.25″ con la SBIG ST-402ME; Meade 10″ con la Nikon D5600,
+la Canon T5i o la QHY174M-GPS; CGE Pro 1100 con la SBIG ST-2000XM. TurbuLENS recuerda el último montaje y recalcula la
+escala de las cámaras de fotos con el ancho de cada video (en lugar de los perfiles); el tipo de cámara lo pone la cámara
+elegida; la calculadora empieza cerrada; las ventanas de ayuda se abren en la pantalla de su botón; el modo Satélite
+avisa cuando no pudo leer ninguna imagen.\\
 \bottomrule
 \end{tabularx}
 \caption{Versiones de TurbuLENS.}
@@ -116,7 +130,7 @@ permiso escrito de los autores.
 
 Si usas TurbuLENS en un trabajo, una tesis o una publicación, cítalo así:
 \begin{tcolorbox}[enhanced,colback=suave,colframe=suave,arc=2mm,left=4mm,right=4mm,fontupper=\small]
-Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., \& López Hernández, J. A. (2026). \emph{TurbuLENS} (versión 1.5.1) [Software].
+Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., \& López Hernández, J. A. (2026). \emph{TurbuLENS} (versión 1.6.0) [Software].
 Observatorio Astronómico Nacional, Universidad Nacional de Colombia. \url{https://github.com/DiegoCagua/TurbuLENS}
 \end{tcolorbox}
 El repositorio incluye un archivo \ruta{CITATION.cff} con estos datos, que GitHub muestra como «Cite this repository».

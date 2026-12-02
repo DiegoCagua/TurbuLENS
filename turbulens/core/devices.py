@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 # Copyright (c) 2026 Diego Fernando Cagua Lozada y Fredy Esteban Cruz Ospina — TurbuLENS (https://github.com/DiegoCagua/TurbuLENS)
-"""Equipos del Observatorio Astronómico Nacional que se usan con el DIMM (botón «Dispositivos del OAN»).
+"""Equipos del Observatorio Astronómico Nacional (botón «Dispositivos (OAN y propios)» de Parámetros).
 
 Con un telescopio, una cámara y una máscara se llenan D, B y la escala de placa:
 
     escala (″/px) = 206,265 × píxel (µm) ÷ focal (mm)
 
-En las cámaras de fotos que graban video (Nikon, Canon) el píxel que vale es el **efectivo**: el ancho del sensor
+En las cámaras de fotos y los celulares (Nikon, Canon) el píxel que vale es el **efectivo**: el ancho del sensor
 dividido entre el ancho del video, porque la cámara reduce la imagen completa del sensor al tamaño del video.
-Las cámaras astronómicas (QHY) graban con los píxeles reales del sensor.
+Las cámaras astronómicas (QHY, SBIG) graban con los píxeles reales del sensor.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ class Camera:
     sensor_h_mm: float
     width_px: int  # resolución de foto (sensor completo)
     height_px: int
-    video: bool  # True: cámara de fotos que graba video reduciendo el sensor
+    video: bool  # True: cámara de fotos o celular, que reduce la imagen del sensor al grabar video
     video_widths: tuple = ()
     note: str = ""
 
@@ -46,8 +46,9 @@ class Camera:
     def pixel_um(self) -> float:
         return self.sensor_w_mm * 1000.0 / self.width_px
 
-    def effective_pixel_um(self, video_width: Optional[int] = None, as_video: bool = True) -> float:
-        if self.video and as_video:
+    def effective_pixel_um(self, video_width: Optional[int] = None) -> float:
+        """El píxel de la imagen que se mide: el del sensor, o el efectivo si la cámara reduce el sensor en video."""
+        if self.video:
             w = video_width or (self.video_widths[0] if self.video_widths else self.width_px)
             return self.sensor_w_mm * 1000.0 / w
         return self.pixel_um
@@ -65,9 +66,13 @@ class Mask:
 TELESCOPES = [
     Telescope("8se", "Celestron NexStar 8SE", 203.2, 2032.0,
               "Schmidt-Cassegrain de 8 pulgadas, f/10. Es el telescopio de las mediciones del grupo."),
+    Telescope("cpc925", "Celestron CPC 9.25″", 235.0, 2350.0,
+              "Schmidt-Cassegrain de 9,25 pulgadas, f/10. En el OAN se usa con la SBIG ST-402ME."),
     Telescope("meade10", "Meade 10″ (LX200)", 254.0, 2500.0,
-              "Schmidt-Cassegrain de 10 pulgadas, f/10. Comprueba la focal en la etiqueta del tubo: si tiene un "
-              "reductor f/6,3 la focal es unos 1600 mm."),
+              "Schmidt-Cassegrain de 10 pulgadas, f/10. En el OAN se usa con la Nikon D5600, la Canon T5i o la "
+              "QHY174M-GPS. Comprueba la focal en la etiqueta del tubo: con un reductor f/6,3 es de unos 1600 mm."),
+    Telescope("cge11", "Celestron CGE Pro 1100 (11″)", 279.4, 2800.0,
+              "Schmidt-Cassegrain de 11 pulgadas, f/10. En el OAN se usa con la SBIG ST-2000XM."),
 ]
 
 CAMERAS = [
@@ -77,6 +82,21 @@ CAMERAS = [
            "APS-C de 18 Mpx. En video Full HD reduce los 5184 px del sensor a 1920 px."),
     Camera("qhy174", "QHY174M-GPS", 11.25, 7.03, 1920, 1200, False, (),
            "Cámara astronómica monocromática (sensor Sony IMX174, píxeles de 5,86 µm). Graba con los píxeles reales."),
+    Camera("st402", "SBIG ST-402ME", 6.885, 4.59, 765, 510, False, (),
+           "CCD monocromática (Kodak KAF-0402ME, 765 × 510 píxeles de 9 µm). En el OAN se usa con filtros BVI y con "
+           "el espectrógrafo DSS-7."),
+    Camera("st2000", "SBIG ST-2000XM", 11.84, 8.88, 1600, 1200, False, (),
+           "CCD monocromática (Kodak KAI-2020M, 1600 × 1200 píxeles de 7,4 µm)."),
+]
+
+# Montajes del OAN: el telescopio con cada cámara con la que se usa.
+MONTAGES = [
+    ("8se", "d5600"),
+    ("cpc925", "st402"),
+    ("meade10", "d5600"),
+    ("meade10", "t5i"),
+    ("meade10", "qhy174"),
+    ("cge11", "st2000"),
 ]
 
 MASKS = [
@@ -94,9 +114,9 @@ def by_key(items, key):
     return None
 
 
-def plate_scale(tel: Telescope, cam: Camera, video_width: Optional[int] = None, as_video: bool = True) -> float:
+def plate_scale(tel: Telescope, cam: Camera, video_width: Optional[int] = None) -> float:
     """Escala de placa en ″/px."""
-    return 206.265 * cam.effective_pixel_um(video_width, as_video) / tel.focal_mm
+    return 206.265 * cam.effective_pixel_um(video_width) / tel.focal_mm
 
 
 # ---------------------------------------------------------------------------------------------- equipos propios

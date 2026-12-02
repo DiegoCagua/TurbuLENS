@@ -111,13 +111,15 @@ def main():
     w.show()
     pump(app, 40)
 
-    def shot(name, widget=None):
+    def shot(name, widget=None, area=None):
+        """Guarda la captura de ``widget`` (o de la ventana); con ``area`` (un QRect), solo esa parte."""
         pump(app)
-        (widget or w).grab().save(os.path.join(OUT, name + ".png"))
+        wid = widget or w
+        (wid.grab(area) if area is not None else wid.grab()).save(os.path.join(OUT, name + ".png"))
         print("captura", name, flush=True)
 
-    from PySide6.QtCore import QPoint
-    from PySide6.QtWidgets import QAbstractButton
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QAbstractButton, QLabel
 
     def find(ref, text):
         for b in ref.findChildren(QAbstractButton):
@@ -125,10 +127,19 @@ def main():
                 return b
         return None
 
-    def marks(name, ref, items):
+    def find_label(ref, text):
+        for lb in ref.findChildren(QLabel):
+            if lb.isVisible() and lb.text().strip() == text:
+                return lb
+        return None
+
+    def marks(name, ref, items, area=None):
         """Guarda las marcas numeradas de una captura en img/<name>_marcas.tex (coordenadas relativas)."""
         pump(app)
         W, H = ref.width(), ref.height()
+        ox = oy = 0
+        if area is not None:
+            ox, oy, W, H = area.x(), area.y(), area.width(), area.height()
         out = []
         for num, wid, *where in items:
             if isinstance(wid, str):
@@ -136,10 +147,10 @@ def main():
             if wid is None or not wid.isVisible():
                 print("  sin marca", name, num, flush=True)
                 continue
-            p = wid.mapTo(ref, QPoint(0, 0))
+            p = wid.mapTo(ref, QPoint(0, 0)) - QPoint(ox, oy)
             w_, h_ = wid.width(), wid.height()
             pos = where[0] if where else "tl"
-            x, y = {"tl": (p.x() + 4, p.y() + 4), "l": (p.x() - 12, p.y() + h_ / 2),
+            x, y = {"tl": (p.x() + 4, p.y() + 4), "l": (p.x() - 12, p.y() + h_ / 2), "ll": (p.x() - 17, p.y() + h_ / 2),
                     "r": (p.x() + w_ + 12, p.y() + h_ / 2), "t": (p.x() + w_ / 2, p.y() - 10),
                     "c": (p.x() + w_ / 2, p.y() + h_ / 2), "tr": (p.x() + w_ - 4, p.y() + 4),
                     "in": (p.x() + 40, p.y() + 40)}[pos]
@@ -187,41 +198,52 @@ def main():
     oan.save_custom([dv.Telescope("u:1", "Refractor 80 mm f/6", 80, 480, "Telescopio propio.")],
                     [dv.Camera("u:1", "ZWO ASI120MM", 4.8, 3.6, 1280, 960, False, (), "Cámara propia.")],
                     [dv.Mask("u:1", "Máscara del club · 2 / 7 cm", 2.0, 7.0, "Máscara propia.")])
-    dlg = oan.OanDevicesDialog(w, 960, "8se,d5600,grupo8,1")
+    dlg = oan.OanDevicesDialog(w, 1920, "8se,d5600,grupo8")  # el video del grupo es Full HD
     dlg.show()
-    pump(app)
-    dlg.adjustSize()
+    pump(app, 20)
     shot("oan", dlg)
+    marks("oan", dlg, [(1, find_label(dlg, "Montajes del OAN"), "ll"), (2, find_label(dlg, "Telescopio"), "ll"),
+                       (3, find_label(dlg, "Máscara"), "ll"), (4, find_label(dlg, "Ancho del video"), "ll"),
+                       (5, dlg.res_lbl, "ll")])
     dlg.rows["tel"]["chips"].set_value("u:1")
     dlg.rows["cam"]["chips"].set_value("u:1")
     dlg.rows["mask"]["chips"].set_value("u:1")
     dlg._update()
+    pump(app, 10)
     shot("oan_propio", dlg)
-    marks("oan_propio", dlg, [(1, dlg.rows["tel"]["chips"]), (2, dlg.rows["tel"]["add"]), (3, dlg.rows["tel"]["del"]),
-                              (4, dlg.as_video), (5, dlg.res_lbl), (6, dlg.ok_b)])
+    marks("oan_propio", dlg, [(1, find_label(dlg, "Telescopio"), "ll"), (2, dlg.rows["tel"]["add"]),
+                              (3, dlg.rows["tel"]["del"]), (4, dlg.vw_note), (5, dlg.res_lbl, "ll"), (6, dlg.ok_b)])
     dlg.close()
     cd = oan.CustomDeviceDialog(w, "cam")
     cd.name.setText("ZWO ASI120MM")
     cd.sw.setValue(4.8)
     cd.wpx.setValue(1280)
-    cd.video.setChecked(False)
+    cd.kind_c.set_value("astro")
     cd.show()
     pump(app)
     cd.adjustSize()
     shot("dispositivo_propio", cd)
-    marks("dispositivo_propio", cd, [(1, cd.name, "tl"), (2, cd.sw, "tl"), (3, cd.wpx, "tl"), (4, cd.video, "tl"),
+    marks("dispositivo_propio", cd, [(1, cd.name, "tl"), (2, cd.kind_c, "tl"), (3, cd.sw, "tl"), (4, cd.wpx, "tl"),
                                      (5, cd.vw, "tl")])
     cd.close()
     # Escala y máscara del grupo (8SE + Nikon D5600 en video)
-    pp.D.setValue(4.2)
-    pp.B.setValue(14.4)
-    pp.scale.setText("1,242")
+    tel, cam, mask = dv.by_key(dv.TELESCOPES, "8se"), dv.by_key(dv.CAMERAS, "d5600"), dv.by_key(dv.MASKS, "grupo8")
     w.go("parametros")
+    pp._apply_setup(tel, cam, mask, 1920, dv.plate_scale(tel, cam, 1920))  # el video del grupo es Full HD
     shot("parametros")
-    marks("parametros", w, [(1, pp.oan_b), (2, pp.D, "l"), (3, pp.lam, "l"), (4, pp.calc_b), (5, pp.alt_on),
-                            (6, pp.prof), (7, pp.save_on), (8, pp.fmt), (9, pp.out), (10, pp.cal_on)])
+    marks("parametros", w, [(1, pp.oan_b), (2, pp.oan_msg, "l"), (3, pp.D, "l"), (4, pp.lam, "l"), (5, pp.calc_b),
+                            (6, pp.alt_on), (7, pp.save_on), (8, pp.fmt), (9, pp.out), (10, pp.cal_on)])
     pp.calc_b.setChecked(True)
-    shot("parametros_calculadora")
+    # Solo la calculadora, con un margen de la tarjeta alrededor para que quepan las marcas.
+    tel_card = pp.calc_card.parentWidget()
+    pump(app, 40)
+    area = QRect(pp.calc_card.mapTo(tel_card, QPoint(0, 0)), pp.calc_card.size()).adjusted(-16, -8, 8, 8)
+    shot("parametros_calculadora", tel_card, area)
+    marks("parametros_calculadora", tel_card, [(1, find_label(tel_card, "Cámara"), "ll"), (2, pp.cam_kind, "ll"),
+                                               (3, find_label(tel_card, "Ancho del sensor"), "ll"),
+                                               (4, find_label(tel_card, "Ancho del video"), "l"),
+                                               (5, find_label(tel_card, "Focal del telescopio"), "ll"),
+                                               (6, pp.calc_lbl, "ll")], area)
     pp.calc_b.setChecked(False)
     w.go("procesar")
     pg = w.page_by_key["procesar"]

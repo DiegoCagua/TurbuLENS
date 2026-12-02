@@ -44,17 +44,18 @@ Todos los archivos de datos, gráficas e informes llevan una línea de crédito 
 
 \section{Dónde guarda TurbuLENS sus cosas}
 
-\textbf{El historial y los perfiles} van en una carpeta de datos del usuario: la base \ruta{historial.sqlite}, las
-mediciones de cada análisis en \ruta{datos\_historial/} y los perfiles en \ruta{perfiles.json}.
+\textbf{El historial} va en una carpeta de datos del usuario: la base \ruta{historial.sqlite} y las mediciones de cada
+análisis en \ruta{datos\_historial/}.
 
-\textbf{La configuración} (idioma, tema, tamaño de la interfaz, equipos propios, unidades elegidas, últimas carpetas y
-coordenadas del satélite) va en la configuración del usuario del sistema.
+\textbf{La configuración} (idioma, tema, tamaño de la interfaz, equipos propios, último montaje y últimos valores de
+\menu{Parámetros}, unidades elegidas, últimas carpetas y coordenadas del satélite) va en la configuración del usuario del
+sistema.
 
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\linewidth}{@{}l Y Y@{}}
 \toprule
-Sistema & Historial y perfiles & Configuración\\
+Sistema & Historial & Configuración\\
 \midrule
 Windows & \ruta{\%APPDATA\%\textbackslash TurbuLENS} & Registro: \ruta{HKEY\_CURRENT\_USER\textbackslash Software\textbackslash TurbuLENS}\\
 macOS & \ruta{\textasciitilde/Library/Application Support/TurbuLENS} & \ruta{\textasciitilde/Library/Preferences/com.turbulens.TurbuLENS.plist}\\
@@ -103,8 +104,8 @@ Campos numéricos & \tecla{.} o \tecla{,} & Separador decimal (los dos sirven).\
 Lo que pasa & Qué hacer\\
 \midrule
 El seeing sale imposiblemente bajo (≈1″ o menos) con una cámara de fotos o un celular. & La escala se calculó con el
-píxel del sensor. Marca \campo{Grabé en video} en la calculadora o en \boton{Dispositivos}
-(sección~\ref{sec:escala_app}).\\
+píxel del sensor. Aplica la cámara desde \boton{Dispositivos} o, en la calculadora, elige \campo{Cámara de fotos o
+celular} (sección~\ref{sec:escala_app}).\\
 \menu{Procesar} no deja empezar. & Falta la escala de placa: escríbela en \menu{Parámetros}.\\
 «No se ven los dos puntos» o muy pocos cuadros usados. & Pulsa \boton{◎ Ajustar a la estrella} y activa
 \campo{Tamaño automático}. Si los dos puntos se tocan, desenfoca un poco más al grabar; si se ve uno solo, revisa que

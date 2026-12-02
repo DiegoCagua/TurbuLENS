@@ -58,3 +58,11 @@ Cuatro modos en la pantalla de inicio (Análisis, Educativo, **Imágenes** y **S
 ## 10. Versión 1.4.0
 
 La interfaz se dibuja al 100 % aunque el sistema escale la pantalla (en Windows y Linux), para que las páginas quepan en portátiles de 1366 × 768. Parámetros se aligeró: la calculadora de la escala se pliega tras *Calcular…*, los perfiles van en una fila con un menú «⋯» y la calibración solo muestra sus campos al activarla. La barra de Recorte y tramo pasó a dos filas. Nuevo diálogo *Dispositivos del OAN* con fichas para telescopio, cámara y máscara y la escala resultante en grande. La calibración del modo Imágenes es un flujo de tres tarjetas numeradas: imágenes (tabla con lo leído de cada cabecera), qué se va a hacer (plan con avisos en amarillo) y calibrar.
+
+## 11. Versión 1.5.0
+
+El modo de mediciones pasa a llamarse *Medición del seeing*. *Dispositivos* admite equipos propios, marcados con ★. Las gráficas leen el valor bajo el cursor, se ven en grande y se guardan o copian con clic derecho. Exportar se hace en dos pasos (formatos y carpeta, luego *Generar*). El modo Satélite evalúa una noche completa con mapa sobre el recorte, y el visor de imágenes suma regiones circulares y elípticas, escala variable y el ajuste de una estrella. Manual nuevo con capturas numeradas.
+
+## 12. Versión 1.6.0
+
+*Dispositivos* empieza con los montajes del OAN en una rejilla de dos columnas, sobre las filas de telescopio, cámara y máscara; la ventana crece lo justo para que ninguna ficha se recorte. En Parámetros ya no hay fila de perfiles: debajo del botón *Dispositivos* se lee en verde el montaje aplicado, que se recuerda al volver a abrir. La calculadora de la escala empieza cerrada y el tipo de cámara son dos fichas (*de fotos o celular* / *astronómica*). Las listas desplegables y los campos numéricos tienen flechas dibujadas que se ven en los dos temas, y las ventanas de ayuda se abren junto a su botón, en la misma pantalla.

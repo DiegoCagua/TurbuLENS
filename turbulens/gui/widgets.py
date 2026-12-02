@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Callable, Iterable, Optional
 
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QToolButton,
     QVBoxLayout, QWidget,
@@ -142,16 +142,29 @@ class HelpButton(QToolButton):
 
     def _show(self):
         pop = HelpPopup(self.text_, self.window())
-        pop.adjustSize()
-        g = self.mapToGlobal(QPoint(0, self.height() + 6))
-        scr = self.screen().availableGeometry() if self.screen() else None
-        x, y = g.x(), g.y()
-        if scr is not None:
-            x = min(x, scr.right() - pop.width() - 8)
-            if y + pop.height() > scr.bottom():
-                y = self.mapToGlobal(QPoint(0, 0)).y() - pop.height() - 6
-        pop.move(max(0, x), max(0, y))
+        place_popup(pop, self)
         pop.show()
+
+
+def place_popup(pop: QWidget, anchor: QWidget, gap: int = 6) -> None:
+    """Pone una ventana emergente debajo de ``anchor`` (o encima si no cabe), en la misma pantalla que ``anchor``.
+
+    Con varios monitores, las pantallas a la izquierda o encima de la principal tienen coordenadas negativas: por eso
+    los límites son los de la pantalla del botón y no el cero.
+    """
+    top_left = anchor.mapToGlobal(QPoint(0, 0))
+    screen = QGuiApplication.screenAt(top_left) or anchor.screen() or QGuiApplication.primaryScreen()
+    if screen is not None:
+        pop.setScreen(screen)
+    pop.adjustSize()
+    x, y = top_left.x(), top_left.y() + anchor.height() + gap
+    if screen is not None:
+        r = screen.availableGeometry()
+        x = max(r.left() + 8, min(x, r.right() - pop.width() - 8))
+        if y + pop.height() > r.bottom() - 8:
+            y = top_left.y() - pop.height() - gap
+        y = max(r.top() + 8, min(y, r.bottom() - pop.height() - 8))
+    pop.move(x, y)
 
 
 class ChipGroup(QWidget):
@@ -159,25 +172,38 @@ class ChipGroup(QWidget):
 
     changed = Signal()
 
-    def __init__(self, options: Iterable[tuple[str, str]], multi: bool = False, parent=None, wrap: bool = False):
+    def __init__(self, options: Iterable[tuple[str, str]], multi: bool = False, parent=None, wrap: bool = False,
+                 columns: int = 0):
         super().__init__(parent)
         self.setObjectName("transparent")
         self.multi = multi
         self.buttons: dict[str, QPushButton] = {}
-        # Con ``wrap`` las fichas pasan a la línea siguiente cuando no caben (nombres largos, muchos equipos).
-        lay = FlowLayout(self, 6) if wrap else QHBoxLayout(self)
+        # Con ``wrap`` las fichas pasan a la línea siguiente cuando no caben (nombres largos, muchos equipos);
+        # con ``columns`` van en una rejilla fija de esas columnas.
+        if columns:
+            lay = QGridLayout(self)
+            lay.setHorizontalSpacing(6)
+            lay.setVerticalSpacing(6)
+        else:
+            lay = FlowLayout(self, 6) if wrap else QHBoxLayout(self)
+            lay.setSpacing(6)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
         self.group = QButtonGroup(self)
         self.group.setExclusive(not multi)
-        for key, text in options:
+        for i, (key, text) in enumerate(options):
             b = button(text, "chip", checkable=True)
             self.group.addButton(b)
             self.buttons[key] = b
-            lay.addWidget(b)
+            if columns:
+                b.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)  # nunca más bajas que su texto
+                lay.addWidget(b, i // columns, i % columns)
+            else:
+                lay.addWidget(b)
             b.toggled.connect(lambda *_: self.changed.emit())
-        self.wrap = wrap
-        if not wrap:
+        self.wrap = wrap and not columns
+        if columns:
+            lay.setColumnStretch(columns, 1)
+        elif not wrap:
             lay.addStretch(1)
 
     def resizeEvent(self, ev):
@@ -206,6 +232,14 @@ class ChipGroup(QWidget):
         keys = set(keys)
         for k, b in self.buttons.items():
             b.setChecked(k in keys)
+
+    def clear(self) -> None:
+        """Ninguna ficha marcada (también en un grupo exclusivo)."""
+        exclusive = self.group.exclusive()
+        self.group.setExclusive(False)
+        for b in self.buttons.values():
+            b.setChecked(False)
+        self.group.setExclusive(exclusive)
 
 
 class Kpi(QFrame):
@@ -739,11 +773,12 @@ class UnitSpin(QWidget):
         self.combo = QComboBox()
         for name, f, _ in units:
             self.combo.addItem(name, f)
-        self.combo.setFixedWidth(64)
+        self.combo.setFixedWidth(78)
         self.combo.setToolTip("Unidad")
         lay.addWidget(self.spin)
         lay.addWidget(self.combo)
         self.range_lbl = label("", "small")
+        self.range_lbl.setMinimumWidth(64)  # anchos iguales: los campos quedan alineados aunque los rangos difieran
         lay.addWidget(self.range_lbl)
         if settings_key:
             unit = QSettings("TurbuLENS", "TurbuLENS").value("unidad/" + settings_key, unit, type=str) or unit

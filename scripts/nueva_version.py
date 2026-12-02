@@ -5,8 +5,10 @@
 Uso:  python scripts/nueva_version.py 1.2.0
 
 Después hay que escribir las novedades en ``packaging/NOTAS_VERSION.md`` (la
-tabla de descargas y la cita se actualizan solas), correr ``python -m pytest``
-y hacer push a ``main``: GitHub Actions compila, prueba y publica la versión.
+tabla de descargas y la cita se actualizan solas), compilar el manual con el
+nuevo número (``git mv`` del PDF a ``docs/Manual_TurbuLENS_v<versión>.pdf``),
+correr ``python -m pytest`` y hacer push a ``main``: GitHub Actions compila,
+prueba y publica la versión.
 """
 import re
 import sys
@@ -30,7 +32,9 @@ def main():
         "pyproject.toml": [(f'version = "{old}"', f'version = "{new}"')],
         "CITATION.cff": [(f'version: "{old}"', f'version: "{new}"')],
         "LICENSE": [(f"(versión {old})", f"(versión {new})")],
-        "packaging/LEEME.txt": [(f"TurbuLENS {old}", f"TurbuLENS {new}"), (f"(versión {old})", f"(versión {new})")],
+        "packaging/LEEME.txt": [(f"TurbuLENS {old}", f"TurbuLENS {new}"), (f"(versión {old})", f"(versión {new})"),
+                                (f"Manual_TurbuLENS_v{old}.pdf", f"Manual_TurbuLENS_v{new}.pdf")],
+        "docs/manual/LEEME.md": [(f"Manual_TurbuLENS_v{old}.pdf", f"Manual_TurbuLENS_v{new}.pdf")],
         "packaging/NOTAS_VERSION.md": [(f"TurbuLENS {old}", f"TurbuLENS {new}"), (f"v{old}-", f"v{new}-"), (f"(versión {old})", f"(versión {new})")],
         "README.md": [(f"Versión actual: {old}", f"Versión actual: {new}"), (f"v{old}", f"v{new}"),
                       (f"(versión {old})", f"(versión {new})"), (f"version   = {{{old}}}", f"version   = {{{new}}}")],

@@ -391,3 +391,23 @@ def test_partial_http_reading_matches_local(tmp_path):
         assert hf.downloaded < len(data) / 2
     finally:
         srv.shutdown()
+
+
+def test_satellite_without_images_says_so_and_saves_nothing(app, tmp_path):
+    """Si ninguna hora trajo imágenes no se crea carpeta de resultados ni se dice «Listo»."""
+    from turbulens.core import satseeing as ss
+
+    w = _window(tmp_path)
+    w.set_mode("satelite")
+    pg = w.page_by_key["goes"]
+    pg.folder = str(tmp_path)
+    t = dt.datetime(2026, 11, 30, 23, 0, tzinfo=UTC)
+    loc = t.astimezone(dt.timezone(dt.timedelta(hours=-5)))
+    inst = [ss.SatInstant(local=loc + dt.timedelta(hours=k), utc=t + dt.timedelta(hours=k),
+                          note="sin conexión con el repositorio de NOAA") for k in range(3)]
+    pg.seeing_cb.setChecked(False)
+    pg.show_instants(inst)
+    assert not [d for d in tmp_path.iterdir() if d.name.startswith("evaluadas_dia_")]
+    assert "Listo" not in pg.state.text() and "conexión" in pg.state.text()
+    assert pg.stable.rowCount() == 3
+    w.close()

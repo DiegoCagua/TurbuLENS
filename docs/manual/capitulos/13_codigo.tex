@@ -219,7 +219,7 @@ cabecera del HDF5 y los bloques comprimidos de un recorte vuelve muchas veces a 
 % ------------------------------------------------------------------------------------------------ pruebas
 \section{Las pruebas}
 
-TurbuLENS tiene casi cincuenta pruebas automáticas en \ruta{tests/}, que corren en GitHub Actions con cada cambio; además, los ejecutables de Windows, macOS y Linux se prueban antes de publicarse.
+TurbuLENS tiene casi setenta pruebas automáticas en \ruta{tests/}, que corren en GitHub Actions con cada cambio; además, los ejecutables de Windows, macOS y Linux se prueban antes de publicarse.
 La mayoría usan datos sintéticos de valores conocidos, de modo que se sabe cuál debe ser la respuesta:
 
 \begin{table}[H]
@@ -239,7 +239,8 @@ test\_modes.py & La proyección contra el ejemplo de la guía de GOES-R; la elec
 archivos HDF5 comprimidos; que la lectura parcial por HTTP da los mismos valores que el archivo local; las fórmulas del seeing
 satelital y el nombre de las carpetas.\\
 test\_gui.py, test\_i18n.py & La interfaz completa sin pantalla: entrar a cada modo, procesar un video, las lecciones con
-\emph{Mi video}; que los tres idiomas tienen los mismos textos.\\
+\emph{Mi video}; los montajes de \boton{Dispositivos} y el último montaje al volver a abrir; que las ventanas
+de ayuda se abren junto a su botón; que los tres idiomas tienen los mismos textos.\\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -563,32 +563,45 @@ class GoesPage(Page):
                 when = t_local.astimezone(dt.timezone.utc)
                 job.progress.emit(tr("Hora {} de {} ({}): buscando las imágenes…").format(
                     i + 1, len(times), t_local.strftime("%H:%M")), k, n_total)
-                used, files = goes.find_files(when, chans, sat, cache=cache)
+                errs: list = []
+                used, files = goes.find_files(when, chans, sat, cache=cache, log=errs.append)
                 it = ss.SatInstant(local=t_local, utc=when)
                 if not files:
-                    it.note = tr("sin imágenes para esa hora")
+                    it.note = tr("sin conexión con el repositorio de NOAA") if errs else tr("sin imágenes para esa hora")
                     out.append(it)
                     k += len(chans)
                     continue
+                failed = []
                 for f in files:
                     def prog(a, b=None, f=f, i=i, k=k):
                         job.progress.emit(tr("Hora {} de {} ({}) · canal {}: {} MB").format(
                             i + 1, len(times), t_local.strftime("%H:%M"), f.channel, num(a / 1e6, 1)), k, n_total)
                         return not job.cancel
-                    if partial:
-                        try:
-                            with goes.open_remote(f, progress=prog) as hf:
-                                r = goes.read_point(hf, lat, lon, half, box_km)
-                        except goes.RangeNotSupported:
+                    try:
+                        if partial:
+                            try:
+                                with goes.open_remote(f, progress=prog) as hf:
+                                    r = goes.read_point(hf, lat, lon, half, box_km)
+                            except goes.RangeNotSupported:
+                                r = goes.read_point(goes.download(f, dl_dir, prog), lat, lon, half, box_km)
+                        else:
                             r = goes.read_point(goes.download(f, dl_dir, prog), lat, lon, half, box_km)
-                    else:
-                        r = goes.read_point(goes.download(f, dl_dir, prog), lat, lon, half, box_km)
+                    except InterruptedError:
+                        raise
+                    except Exception:  # se cayó la conexión o el archivo llegó dañado: sigue con lo demás
+                        if job.cancel:
+                            raise InterruptedError(tr("Cancelado"))
+                        failed.append(f.channel)
+                        k += 1
+                        continue
                     if f.start and abs((f.start - when).total_seconds()) > 20 * 60:
                         it.note = tr("la imagen más cercana está a más de 20 min")
                     it.readings[f.channel] = r
                     k += 1
                     if job.cancel:
                         raise InterruptedError(tr("Cancelado"))
+                if failed:
+                    it.note = tr("no se pudo leer: canal {}").format(", ".join(str(c) for c in failed))
                 out.append(it)
             return out
 
@@ -688,8 +701,17 @@ class GoesPage(Page):
                 it.sun_alt = ss.sun_altitude_deg(it.utc, self.params.lat, self.params.lon)
                 it.state = ss.sun_state(it.sun_alt)
         self._fill_series(do_seeing)
-        self.eval_dir = self._save_outputs(do_seeing)
         n_ch = sum(len(i.readings) for i in instants)
+        self.eval_dir = self._save_outputs(do_seeing) if n_ch else ""
+        if instants and not n_ch:
+            offline = any(i.note == tr("sin conexión con el repositorio de NOAA") for i in instants)
+            self.state.setText(tr("No se leyó ninguna imagen. Revisa la conexión a internet.") if offline else
+                               tr("No se leyó ninguna imagen: el satélite no tiene datos para esas horas. "
+                                  "Prueba otra fecha u otro satélite."))
+            self.values_card.setVisible(False)
+            self.prev_card.setVisible(False)
+            self.series_card.setVisible(True)
+            return
         if len(instants) == 1 and n_ch == 1:
             msg = tr("Listo: una imagen leída.")
         elif len(instants) == 1:

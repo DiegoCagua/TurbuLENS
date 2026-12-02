@@ -128,9 +128,17 @@ def test_oan_devices_plate_scale():
     nikon = dv.by_key(dv.CAMERAS, "d5600")
     qhy = dv.by_key(dv.CAMERAS, "qhy174")
     assert dv.plate_scale(se, nikon, 1920) == pytest.approx(1.242, abs=0.002)
-    assert dv.plate_scale(se, nikon, as_video=False) == pytest.approx(0.398, abs=0.002)  # la escala que se había usado
+    assert 206.265 * nikon.pixel_um / se.focal_mm == pytest.approx(0.398, abs=0.002)  # con el píxel del sensor: error
     assert dv.plate_scale(se, qhy) == pytest.approx(0.595, abs=0.002)
     assert dv.by_key(dv.MASKS, "grupo8").D_cm == 4.2 and dv.by_key(dv.MASKS, "grupo8").B_cm == 14.4
+    # CPC 9.25″ + SBIG ST-402ME (9 µm) y CGE Pro 1100 + SBIG ST-2000XM (7,4 µm)
+    cpc, cge = dv.by_key(dv.TELESCOPES, "cpc925"), dv.by_key(dv.TELESCOPES, "cge11")
+    st402, st2000 = dv.by_key(dv.CAMERAS, "st402"), dv.by_key(dv.CAMERAS, "st2000")
+    assert st402.pixel_um == pytest.approx(9.0) and st2000.pixel_um == pytest.approx(7.4)
+    assert dv.plate_scale(cpc, st402, 1920) == pytest.approx(0.790, abs=0.001)  # el ancho del video no la cambia
+    assert dv.plate_scale(cge, st2000) == pytest.approx(0.545, abs=0.001)
+    for t, c in dv.MONTAGES:
+        assert dv.by_key(dv.TELESCOPES, t) and dv.by_key(dv.CAMERAS, c)
 
 
 def test_flat_diagnostics_warn_about_saturated_flats(tmp_path):

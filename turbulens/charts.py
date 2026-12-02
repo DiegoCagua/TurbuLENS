@@ -549,8 +549,13 @@ class ChartWidget(QWidget):
     def save_png(self):
         from PySide6.QtWidgets import QFileDialog
 
+        import os
+
+        from .gui.widgets import _last_folder
+
         name = (self.spec.title or "grafica").strip().replace(" ", "_").replace("/", "-")[:60] + ".png"
-        path, _ = QFileDialog.getSaveFileName(self, tr("Guardar imagen"), name, "PNG (*.png)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Guardar imagen"), os.path.join(_last_folder(), name),
+                                              "PNG (*.png)")
         if path:
             if not path.lower().endswith(".png"):
                 path += ".png"

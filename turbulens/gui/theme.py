@@ -54,7 +54,55 @@ class ThemeManager(QObject):
 theme = ThemeManager()
 
 
+def _arrow(direction: str, color: str) -> str:
+    """Ruta de una flechita SVG del color del tema (para las listas y los campos numéricos).
+
+    Las hojas de estilo de Qt solo aceptan imágenes en archivos, así que se escriben una vez en la carpeta temporal.
+    """
+    import os
+    import tempfile
+
+    pts = {"down": "1,3 6,8 11,3", "up": "1,8 6,3 11,8"}[direction]
+    folder = os.path.join(tempfile.gettempdir(), "turbulens_ui")
+    path = os.path.join(folder, f"flecha_{direction}_{color.lstrip('#')}.svg")
+    if not os.path.isfile(path):
+        try:
+            os.makedirs(folder, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"<svg xmlns='http://www.w3.org/2000/svg' width='12' height='11' viewBox='0 0 12 11'>"
+                        f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='1.8' "
+                        f"stroke-linecap='round' stroke-linejoin='round'/></svg>")
+        except OSError:
+            return ""
+    return path.replace("\\", "/")
+
+
+def _arrows_qss(p: dict) -> str:
+    down, up = _arrow("down", p["muted"]), _arrow("up", p["muted"])
+    if not down or not up:
+        return ""
+    return f"""
+QComboBox::drop-down {{{{ subcontrol-origin: padding; subcontrol-position: center right; width: 24px; border: none;
+  background: transparent; }}}}
+QComboBox::down-arrow {{{{ image: url("{down}"); width: 12px; height: 11px; }}}}
+QComboBox::down-arrow:disabled {{{{ image: none; }}}}
+QSpinBox, QDoubleSpinBox {{{{ padding-right: 20px; }}}}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{{{ subcontrol-origin: border; subcontrol-position: top right; width: 18px;
+  border: none; background: transparent; margin: 3px 3px 0 0; }}}}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{{{ subcontrol-origin: border; subcontrol-position: bottom right;
+  width: 18px; border: none; background: transparent; margin: 0 3px 3px 0; }}}}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{{{ image: url("{up}"); width: 9px; height: 8px; }}}}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{{{ image: url("{down}"); width: 9px; height: 8px; }}}}
+QSpinBox::up-arrow:disabled, QSpinBox::down-arrow:disabled, QDoubleSpinBox::up-arrow:disabled,
+QDoubleSpinBox::down-arrow:disabled {{{{ image: none; }}}}
+"""
+
+
 def qss(p: dict) -> str:
+    return _base_qss(p) + _arrows_qss(p).replace("{{", "{").replace("}}", "}")
+
+
+def _base_qss(p: dict) -> str:
     return f"""
 * {{ outline: none; }}
 QWidget {{ background: {p['bg']}; color: {p['text']}; font-size: 14px; }}
@@ -116,7 +164,6 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit {{
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border-color: {p['accent']}; }}
 QLineEdit[invalid="true"] {{ border-color: {p['bad']}; }}
 QComboBox QAbstractItemView {{ background: {p['panel']}; color: {p['text']}; selection-background-color: {p['accent']}; selection-color: {p['onAccent']}; }}
-QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ width: 16px; border: none; background: transparent; }}
 QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 4px; border: 1px solid {p['border2']}; background: {p['panel2']}; }}
 QCheckBox::indicator:checked {{ background: {p['accent']}; border-color: {p['accent']}; }}
 QSlider:horizontal {{ min-height: 26px; background: transparent; }}

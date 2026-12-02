@@ -10,11 +10,11 @@ from typing import Optional
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
 from .canvas import fmt_time, to_qimage
 from .theme import theme
-from .widgets import button, label, speed_combo, transport_buttons
+from .widgets import label, speed_combo, transport_buttons
 from ..i18n import integer, num, tr
 
 
@@ -76,9 +76,9 @@ class CentroidView(QWidget):
         c1 = QColor(pal["accent"])
         c2 = QColor(pal["accent2"])
         if self.show_trail:
-            for tr, c in ((self.trail1, c1), (self.trail2, c2)):
-                n = len(tr)
-                for k, pt in enumerate(tr):
+            for trail, c in ((self.trail1, c1), (self.trail2, c2)):
+                n = len(trail)
+                for k, pt in enumerate(trail):
                     cc = QColor(c)
                     cc.setAlphaF(0.15 + 0.55 * (k + 1) / max(n, 1))
                     p.setPen(Qt.NoPen)

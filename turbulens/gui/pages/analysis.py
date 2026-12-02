@@ -11,15 +11,14 @@ import time
 
 import numpy as np
 from PySide6.QtCore import QObject, QThread, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QDesktopServices, QImage, QPixmap
+from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-    QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSpinBox,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QProgressBar,
+    QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ... import charts
-from ...core import pipeline, stats
+from ...core import pipeline
 from ...core.detect import config_for_radius, detect_pairs, estimate_spot_size
 from ...core.dimm import quality_label
 from ...core.export import CHART_FORMATS, DATA_FORMATS, REPORT_FORMATS, export_analysis, export_history_table
@@ -28,7 +27,7 @@ from ...core.writers import FORMATS, estimate_bytes
 from ... import reports
 from ..canvas import RoiCanvas, Timeline, fmt_time, to_qimage
 from ..theme import theme
-from ..widgets import LENGTH_CM, LENGTH_MM, LENGTH_UM, SENSOR_MM, WAVE_NM, DecSpin, UnitSpin, AUTO_NAME_NOTE, TRANSPORT_HELP, ask, ask_text, choose_file, choose_folder, free_base, notify, speed_combo, transport_buttons, Card, ChipGroup, HelpButton, Kpi, button, hbox, label, vbox
+from ..widgets import LENGTH_CM, LENGTH_MM, LENGTH_UM, SENSOR_MM, WAVE_NM, DecSpin, UnitSpin, AUTO_NAME_NOTE, ask, ask_text, choose_file, choose_folder, free_base, notify, speed_combo, transport_buttons, Card, ChipGroup, HelpButton, Kpi, button, hbox, label, vbox
 from .base import Page
 from ...i18n import integer, localize_number_text, num, tr
 
@@ -350,6 +349,8 @@ class RegionPage(Page):
 
     def _show_frame(self, idx: int):
         s = self.s
+        if s.info is None:  # sin video (por ejemplo, al cambiar el zoom antes de cargar uno)
+            return
         idx = int(min(max(idx, 0), s.info.n_frames - 1))
         s.frame = idx
         prev_idx = getattr(self, "_shown_idx", None)
@@ -618,12 +619,15 @@ SAVE_HELP = (
 
 
 OAN_HELP = (
-    "<b>Dispositivos del OAN</b><br>Llena D, B y la escala de placa con los equipos del Observatorio Astronómico "
-    "Nacional: el telescopio (Celestron NexStar 8SE o Meade 10″), la cámara (Nikon D5600, Canon T5i o QHY174M-GPS) y "
-    "la máscara.<br><br>Con las cámaras de fotos la escala se calcula con el <b>píxel efectivo del video</b> (ancho del "
-    "sensor ÷ ancho del video); el ancho se toma del video cargado. Después puedes guardarlo como perfil.<br><br>"
-    "<b>Equipos propios</b>: con «+ Propio…» agregas tu telescopio (apertura y focal), tu cámara (ancho del sensor en mm "
-    "y en píxeles) o tu máscara (D y B). Quedan guardados y aparecen marcados con ★."
+    "<b>Dispositivos</b><br>Llena D, B y la escala de placa con un clic. Los <b>montajes del OAN</b> eligen el "
+    "telescopio y la cámara que se usan juntos en el observatorio:<ul style='margin-left:-16px'>"
+    "<li>Celestron CPC 9.25″ + SBIG ST-402ME</li><li>Meade 10″ + Nikon D5600, Canon T5i o QHY174M-GPS</li>"
+    "<li>Celestron CGE Pro 1100 + SBIG ST-2000XM</li><li>Celestron NexStar 8SE + Nikon D5600 (el del grupo)</li></ul>"
+    "Con las cámaras de fotos la escala se calcula con el <b>píxel efectivo del video</b> (ancho del sensor ÷ ancho "
+    "del video); el ancho se toma del video cargado y, si abres otro video de distinto tamaño, la escala se recalcula "
+    "sola.<br><br><b>Equipos propios</b>: con «+ Propio…» agregas tu telescopio (apertura y focal), tu cámara (ancho del "
+    "sensor en mm y en píxeles) o tu máscara (D y B). Quedan guardados y aparecen marcados con ★.<br><br>"
+    "TurbuLENS recuerda el último montaje que aplicaste y lo usa al abrir el programa."
 )
 
 
@@ -639,37 +643,25 @@ ALT_HELP = (
 
 
 # Cámaras frecuentes: ancho del sensor (mm) y tamaño de píxel (µm). «native»: graba video con los píxeles reales.
-CAMERAS = [
-    ("—", None),
-    ("Nikon D5300 / D5600 (APS-C)", {"sensor_mm": 23.5, "pixel_um": 3.91}),
+# Cámaras comunes que no son del OAN, para la calculadora (las del OAN y las propias vienen de Dispositivos).
+EXTRA_CAMERAS = [
+    ("Nikon D5300", {"sensor_mm": 23.5, "pixel_um": 3.91}),
     ("Nikon D3300 / D3400 / D3500", {"sensor_mm": 23.5, "pixel_um": 3.91}),
-    ("Canon T5i / 700D", {"sensor_mm": 22.3, "pixel_um": 4.30}),
     ("Canon T6 / T7 / 2000D", {"sensor_mm": 22.3, "pixel_um": 3.72}),
-    ("QHY174M-GPS", {"sensor_mm": 11.25, "pixel_um": 5.86, "native": True}),
     ("ZWO ASI174MM", {"sensor_mm": 11.25, "pixel_um": 5.86, "native": True}),
     ("ZWO ASI120MM", {"sensor_mm": 4.8, "pixel_um": 3.75, "native": True}),
     ("ZWO ASI290MM", {"sensor_mm": 5.6, "pixel_um": 2.9, "native": True}),
 ]
 VIDEO_PIXEL_HELP = (
-    "<b>¿Grabaste en video con una cámara de fotos o un celular?</b><br>La cámara <b>reduce</b> la imagen del sensor "
-    "para el video: una Nikon D5600 tiene 6000 píxeles de ancho, pero su video de 1920 px usa toda esa anchura, así que "
-    "cada píxel del video abarca unos 3 píxeles del sensor.<br><br>Por eso, para un video, el tamaño de píxel que vale "
-    "es el <b>efectivo</b>:<br><b>píxel efectivo = ancho del sensor ÷ ancho del video</b><br>"
-    "(Nikon D5600: 23,5 mm ÷ 1920 px = 12,2 µm, no 3,9 µm).<br><br>Si usas el píxel del sensor, la escala sale unas 3 "
-    "veces más pequeña y el seeing sale mucho mejor de lo que es (por ejemplo 1″ en vez de 3,5″).<br><br>"
-    "Las cámaras astronómicas (QHY, ZWO) graban con los píxeles reales del sensor: para ellas desmarca «Grabé en video» "
-    "o elige la cámara en la lista. El ancho del video se toma del archivo cargado.<br><br>"
-    "Lo más exacto es medir la escala con una estrella doble de separación conocida grabada con el mismo equipo."
-)
-PROFILE_HELP = (
-    "<b>Perfiles de equipo</b><br>Guardan D, B, λ, la escala de placa, el tamaño de píxel y la focal de un montaje, para "
-    "no escribirlos cada vez. Son los mismos en el modo medición y en el educativo.<ul style='margin-left:-16px'>"
-    "<li><b>Elegir</b> un perfil de la lista carga sus valores (si ya procesaste, los resultados se recalculan solos).</li>"
-    "<li><b>Guardar…</b> crea un perfil nuevo con los valores que ves.</li>"
-    "<li>En el botón <b>⋯</b>: <b>Actualizar con los valores actuales</b> reescribe el perfil elegido (así se edita), "
-    "<b>Renombrar…</b> le cambia el nombre y <b>Eliminar</b> lo borra.</li></ul>"
-    "Un perfil sirve para cualquier montaje, del OAN o propio: por ejemplo «Mi refractor 80 mm + ASI120» o "
-    "«8SE + Nikon, máscara del grupo»."
+    "<b>Cámaras de fotos y celulares</b><br>Al grabar video, la cámara <b>reduce</b> la imagen del sensor: una Nikon "
+    "D5600 tiene 6000 píxeles de ancho, pero su video de 1920 px usa toda esa anchura, así que cada píxel del video "
+    "abarca unos 3 píxeles del sensor.<br><br>Por eso el tamaño de píxel que vale es el <b>efectivo</b>:<br>"
+    "<b>píxel efectivo = ancho del sensor ÷ ancho del video</b><br>(Nikon D5600: 23,5 mm ÷ 1920 px = 12,2 µm, no "
+    "3,9 µm).<br><br>Si se usa el píxel del sensor, la escala sale unas 3 veces más pequeña y el seeing sale mucho mejor "
+    "de lo que es (por ejemplo 1″ en vez de 3,5″).<br><br><b>Cámaras astronómicas</b> (QHY, ZWO, SBIG): graban con los "
+    "píxeles reales del sensor, aunque el video use solo una parte (ROI); ahí vale el píxel del sensor.<br><br>"
+    "El ancho del video se toma del archivo cargado. Lo más exacto es medir la escala con una estrella doble de "
+    "separación conocida grabada con el mismo equipo."
 )
 CAL_HELP = (
     "<b>Dark y flat</b><br>Corrigen defectos de la cámara y del telescopio antes de medir:<ul style='margin-left:-16px'>"
@@ -707,8 +699,8 @@ class ParamsPage(Page):
                             tip="Telescopios, cámaras y máscaras del Observatorio Astronómico Nacional o los tuyos")
         self.oan_msg = label("", "small", wrap=True)
         self.oan_msg.setVisible(False)
-        own = label("¿Usas tu propio telescopio? En «Dispositivos» agrégalo con «+ Propio…», o escribe abajo D, B y la "
-                    "escala (con «Calcular…»). Después guárdalo como perfil para no escribirlo otra vez.", "small", wrap=True)
+        own = label("¿Usas tu propio telescopio? En «Dispositivos» agrégalo con «+ Propio…»: queda guardado. También "
+                    "puedes escribir abajo D, B y la escala.", "small", wrap=True)
         tel.add(hbox(self.oan_b, HelpButton(OAN_HELP), "stretch"), self.oan_msg, own)
         self.D = UnitSpin(LENGTH_CM, 0.1, 100, 2.5, "cm", settings_key="D")
         self.B = UnitSpin(LENGTH_CM, 0.2, 300, 14.0, "cm", settings_key="B")
@@ -741,12 +733,11 @@ class ParamsPage(Page):
         tel.add(f)
         calc = Card(kind="panel2", margins=(12, 10, 12, 10))
         self.cam = QComboBox()
-        for name, data in CAMERAS:
-            self.cam.addItem(name, data)
+        self._fill_cameras()
         self.cam.activated.connect(self._camera)
-        self.is_video = QCheckBox(tr("Grabé en video"))
-        self.is_video.setChecked(True)
-        self.is_video.toggled.connect(self._calc)
+        self.cam_kind = ChipGroup([("foto", "Cámara de fotos o celular"), ("astro", "Cámara astronómica")])
+        self.cam_kind.set_value("foto")
+        self.cam_kind.changed.connect(self._calc)
         self.pix = UnitSpin(LENGTH_UM, 0.5, 50, 3.91, "µm", width=86, settings_key="pixel")
         self.sensor = UnitSpin(SENSOR_MM, 1, 60, 23.5, "mm", width=86, settings_key="sensor")
         self.vid_w = QSpinBox()
@@ -757,17 +748,21 @@ class ParamsPage(Page):
         self.focal = UnitSpin(LENGTH_MM, 50, 20000, 2032, "mm", width=86, settings_key="focal")
         self.calc_lbl = label("", "mono")
         self.calc_how = label("", "small", wrap=True)
-        self.photo_row = QWidget()
-        self.photo_row.setLayout(hbox(label("Píxel del sensor", "small"), self.pix, "stretch"))
+        # Cámara astronómica: el píxel del sensor. Cámara de fotos: ancho del sensor y ancho del video.
+        self.pixel_row = QWidget()
+        self.pixel_row.setObjectName("transparent")
+        self.pixel_row.setLayout(hbox(label("Píxel del sensor", "small"), self.pix, "stretch"))
         self.video_row = QWidget()
+        self.video_row.setObjectName("transparent")
         self.video_row.setLayout(hbox(label("Ancho del sensor", "small"), self.sensor, label("Ancho del video", "small"),
                                       self.vid_w, "stretch"))
         self.calc_card = calc
         calc.setVisible(False)
         self.calc_b.toggled.connect(calc.setVisible)
         calc.add(label("Calcular la escala de placa", "small"),
-                 hbox(label("Cámara", "small"), self.cam, 1, self.is_video, HelpButton(VIDEO_PIXEL_HELP), "stretch"),
-                 self.photo_row, self.video_row,
+                 hbox(label("Cámara", "small"), self.cam, 1, "stretch"),
+                 hbox(self.cam_kind, HelpButton(VIDEO_PIXEL_HELP), "stretch"),
+                 self.pixel_row, self.video_row,
                  hbox(label("Focal del telescopio", "small"), self.focal, "stretch"),
                  self.calc_how,
                  hbox(self.calc_lbl, "stretch", button("Usar", slot=self._use_calc)))
@@ -780,27 +775,7 @@ class ParamsPage(Page):
         calc.add(label(tr("La focal está en la etiqueta del tubo (por ejemplo «D = 203 mm, F = 2032 mm») y el tamaño de "
                           "píxel en la ficha de la cámara.<br>") + links, "small", wrap=True, rich=True))
         tel.add(calc)
-        self.prof = QComboBox()
-        self.prof.setMinimumWidth(180)
-        self.prof.activated.connect(self._load_profile)
-        self.prof_msg = label("", "small")
-        from PySide6.QtWidgets import QMenu, QToolButton
-
-        more = QToolButton()
-        more.setText("⋯")
-        more.setToolTip("Actualizar, renombrar o eliminar el perfil elegido")
-        more.setPopupMode(QToolButton.InstantPopup)
-        more.setCursor(Qt.PointingHandCursor)
-        menu = QMenu(more)
-        menu.addAction(tr("Actualizar con los valores actuales"), self._update_profile)
-        menu.addAction(tr("Renombrar…"), self._rename_profile)
-        menu.addAction(tr("Eliminar"), self._del_profile)
-        more.setMenu(menu)
-        self.more_b = more
-        tel.add(hbox(label("Perfil"), self.prof, 1,
-                     button("Guardar…", slot=self._save_profile, tip="Guarda los valores actuales como un perfil nuevo"),
-                     more, HelpButton(PROFILE_HELP)), self.prof_msg)
-
+        tel.lay.addStretch(1)  # si la columna de la derecha es más alta, el espacio sobrante queda abajo
         sav = Card("Imágenes a guardar", help_text=SAVE_HELP)
         self.save_on = QCheckBox(tr("Guardar los cuadros como imágenes"))
         self.save_on.setChecked(True)
@@ -853,7 +828,10 @@ class ParamsPage(Page):
                                    ("Siguiente: procesar →", lambda: self.main.go("procesar"))))
         self.lay.addStretch(1)
         self._loading = False
+        self._setup = None
         self._calc()
+        self._restore_setup()
+        self.s.video_changed.connect(self._video_changed)
 
     def _dspin(self, lo, hi, val, suffix, dec):
         sp = DecSpin()
@@ -890,16 +868,15 @@ class ParamsPage(Page):
         self.out.setText(s.out_dir)
         if s.info is not None:
             self.vid_w.setValue(int(s.info.width))  # el ancho del video se toma del archivo
+        self._fill_cameras()
         self._calc()
         self.cal_on.setChecked(bool(s.cal.get("on")))
         for k, e in self.cal_rows.items():
             e.setText(s.cal.get(k) or "")
         self._cal_rows_visible()
-        if not p.scale_arcsec_px and not self.calc_b.isChecked():
-            self.calc_b.setChecked(True)  # sin escala: la calculadora a la vista
-        self._reload_profiles()
         self._loading = False
         self._update_est()
+        self._sync_setup_msg()
         self._cal_status()
         self.done_info.setVisible(s.result is not None)
 
@@ -924,6 +901,7 @@ class ParamsPage(Page):
         for w in (self.fmt, self.every, self.out):
             w.setEnabled(s.save_images)
         self._update_est()
+        self._remember()
         if s.result is not None:
             s.reanalyze()
 
@@ -990,24 +968,49 @@ class ParamsPage(Page):
             self.cal_msg.setText(tr("No coincide con el video:") + f" {exc}")
             self.cal_msg.setStyleSheet(f"color:{theme.pal['bad']}; font-weight:600;")
 
+    def _fill_cameras(self, select: str = ""):
+        """Lista de la calculadora: las cámaras del OAN, las propias (★) y algunas comunes más."""
+        from ...core import devices as dv
+        from ..oan import load_custom
+
+        cur = select or ((self.cam.currentData() or {}).get("key", "") if self.cam.count() else "")
+        _, own, _ = load_custom()
+        self.cam.blockSignals(True)
+        self.cam.clear()
+        self.cam.addItem("—", None)
+        names = set()
+        for c in dv.CAMERAS + own:
+            name = c.name + (" ★" if c.key.startswith("u:") else "")
+            names.add(c.name)
+            self.cam.addItem(name, {"key": c.key, "sensor_mm": c.sensor_w_mm, "pixel_um": round(c.pixel_um, 3),
+                                    "native": not c.video})
+        for name, data in EXTRA_CAMERAS:
+            if name not in names:
+                self.cam.addItem(name, dict(data, key="x:" + name))
+        idx = next((i for i in range(1, self.cam.count()) if self.cam.itemData(i)["key"] == cur), 0)
+        self.cam.setCurrentIndex(idx)
+        self.cam.blockSignals(False)
+
     def _camera(self, *_):
         data = self.cam.currentData()
         if not data:
             return
         self.sensor.setValue(data["sensor_mm"])
         self.pix.setValue(data["pixel_um"])
-        if data.get("native"):
-            self.is_video.setChecked(False)  # graba con los píxeles reales del sensor
+        self.cam_kind.set_value("astro" if data.get("native") else "foto")  # astronómica: píxeles reales del sensor
         self._calc()
 
+    def _photo_camera(self) -> bool:
+        return self.cam_kind.value() != "astro"
+
     def _effective_pixel(self) -> float:
-        if self.is_video.isChecked():
+        if self._photo_camera():
             return self.sensor.value() * 1000.0 / max(1, self.vid_w.value())
         return self.pix.value()
 
     def _calc(self, *_):
-        video = self.is_video.isChecked()
-        self.photo_row.setVisible(not video)
+        video = self._photo_camera()
+        self.pixel_row.setVisible(not video)
         self.video_row.setVisible(video)
         px = self._effective_pixel()
         v = 206.265 * px / self.focal.value()
@@ -1030,165 +1033,157 @@ class ParamsPage(Page):
                                self.main.settings.value("oan/ultimo", "", type=str))
         if not dlg.exec():
             return
-        tel, cam, mask, as_video, vw, scale = dlg.selection()
-        self.main.settings.setValue("oan/ultimo", f"{tel.key},{cam.key},{mask.key},{int(as_video)}")
+        tel, cam, mask, vw, scale = dlg.selection()
+        self.main.settings.setValue("oan/ultimo", f"{tel.key},{cam.key},{mask.key}")
+        self._apply_setup(tel, cam, mask, vw, scale)
+
+    def _apply_setup(self, tel, cam, mask, vw, scale, keep_db: bool = False):
+        """Pasa un montaje de Dispositivos a los campos y lo guarda como «el último montaje».
+
+        Con ``keep_db`` no toca D ni B (al recalcular la escala para otro video se respetan los que escribiste).
+        """
+        s = self.s
         self._loading = True
-        if mask.D_cm:
+        if mask.D_cm and not keep_db:
             self.D.setValue(mask.D_cm)
             self.B.setValue(mask.B_cm)
         self.focal.setValue(tel.focal_mm)
         self.sensor.setValue(cam.sensor_w_mm)
         self.pix.setValue(cam.pixel_um)
-        self.is_video.setChecked(as_video)
+        self.cam_kind.set_value("foto" if cam.video else "astro")
         if vw:
             self.vid_w.setValue(vw)
-        self.cam.setCurrentIndex(0)
+        self._fill_cameras(cam.key)
         self._calc()
         self.scale.setText(fnum(scale, 3))
         self._loading = False
+        self._restored = None
+        self._setup = {"tel": tel.key, "cam": cam.key, "mask": mask.key, "scale": round(scale, 3)}
         self._changed()
-        self.oan_msg.setText(tr("✓ {} + {}{} · escala {} ″/px").format(
-            tel.name, cam.name, "" if not mask.D_cm else tr(" · D = {} cm, B = {} cm").format(num(mask.D_cm, 1),
-                                                                                            num(mask.B_cm, 1)),
-            fnum(scale, 3)) + (tr(" · resultados actualizados sin volver a procesar") if s.result is not None else ""))
+        self._show_setup(tr(" · resultados actualizados sin volver a procesar") if s.result is not None else "")
+
+    def _setup_text(self) -> str:
+        devs = self._setup_devices()
+        if devs is None:
+            return ""
+        tel, cam, _ = devs
+        p = self.s.params
+        return tr("{} + {}{} · escala {} ″/px").format(
+            tel.name, cam.name, tr(" · D = {} cm, B = {} cm").format(num(p.D_cm, 1), num(p.B_cm, 1)),
+            fnum(self._setup["scale"], 3))
+
+    def _show_setup(self, extra: str = ""):
+        st = getattr(self, "_setup", None)
+        if not st:
+            self.oan_msg.setVisible(False)
+            return
+        self._setup_extra = extra
+        self.oan_msg.setText("✓ " + self._setup_text() + extra)
         self.oan_msg.setStyleSheet(f"color:{theme.pal['good']}; font-weight:600;")
         self.oan_msg.setVisible(True)
+
+    def _setup_devices(self):
+        """El telescopio, la cámara y la máscara del montaje aplicado (o None si los datos se cambiaron a mano)."""
+        from ...core import devices as dv
+        from ..oan import load_custom
+
+        st = getattr(self, "_setup", None)
+        if not st:
+            return None
+        ct, cc, cm = load_custom()
+        tel = dv.by_key(dv.TELESCOPES + ct, st["tel"])
+        cam = dv.by_key(dv.CAMERAS + cc, st["cam"])
+        mask = dv.by_key(dv.MASKS + cm, st["mask"])
+        return (tel, cam, mask) if tel and cam and mask else None
+
+    def _restore_setup(self):
+        """Al abrir TurbuLENS: los últimos valores de Parámetros y, si venían de Dispositivos, el montaje."""
+        import json
+
+        try:
+            d = json.loads(self.main.settings.value("parametros/ultimos", "", type=str) or "{}")
+        except (ValueError, TypeError):
+            d = {}
+        p = self.s.params
+        for k, attr in (("D", "D_cm"), ("B", "B_cm"), ("lam", "lambda_nm")):
+            v = d.get(k)
+            if isinstance(v, (int, float)) and v > 0:
+                setattr(p, attr, float(v))
+        if isinstance(d.get("scale"), (int, float)) and d["scale"] > 0:
+            p.scale_arcsec_px = float(d["scale"])
+        st = d.get("setup")
+        if p.scale_arcsec_px and not isinstance(st, dict):
+            self.oan_msg.setText(tr("D, B, λ y la escala son los de la última vez que usaste TurbuLENS."))
+            self.oan_msg.setStyleSheet("")
+            self.oan_msg.setVisible(True)
+            self._restored = (p.D_cm, p.B_cm, p.lambda_nm, p.scale_arcsec_px)
+        if isinstance(st, dict) and p.scale_arcsec_px:
+            self._setup = st
+            devs = self._setup_devices()
+            if devs is None:
+                self._setup = None
+            else:
+                tel, cam, mask = devs
+                self._loading = True
+                self.focal.setValue(tel.focal_mm)
+                self.sensor.setValue(cam.sensor_w_mm)
+                self.pix.setValue(cam.pixel_um)
+                self.cam_kind.set_value("foto" if cam.video else "astro")
+                self._fill_cameras(cam.key)
+                self._loading = False
+                self._show_setup(tr(" · el último montaje que aplicaste"))
+
+    def _remember(self):
+        import json
+
+        p = self.s.params
+        st = getattr(self, "_setup", None)
+        if st and (p.scale_arcsec_px is None or abs(p.scale_arcsec_px - st["scale"]) > 1e-6):
+            self._setup = st = None  # la escala se cambió a mano: ya no es el montaje
+        self._sync_setup_msg()
+        self.main.settings.setValue("parametros/ultimos", json.dumps(
+            {"D": p.D_cm, "B": p.B_cm, "lam": p.lambda_nm, "scale": p.scale_arcsec_px, "setup": st}))
+
+    def _sync_setup_msg(self):
+        """El aviso del montaje (o de «los valores de la última vez») solo se ve mientras siga siendo cierto."""
+        p = self.s.params
+        st = getattr(self, "_setup", None)
+        if st:
+            ok = p.scale_arcsec_px is not None and abs(p.scale_arcsec_px - st["scale"]) <= 1e-6
+            if ok:  # D y B pueden haber cambiado a mano: el texto muestra los de ahora
+                self.oan_msg.setText("✓ " + self._setup_text() + getattr(self, "_setup_extra", ""))
+            self.oan_msg.setVisible(ok)
+        elif getattr(self, "_restored", None) is not None:
+            same = (p.D_cm, p.B_cm, p.lambda_nm, p.scale_arcsec_px) == self._restored
+            self.oan_msg.setVisible(same)
+            if not same:
+                self._restored = None
+        else:
+            self.oan_msg.setVisible(False)
+
+    def _video_changed(self):
+        """Con una cámara de fotos, la escala depende del ancho del video: se recalcula al abrir otro video."""
+        s = self.s
+        if s.info is None:
+            return
+        self.vid_w.setValue(int(s.info.width))
+        devs = self._setup_devices()
+        if devs is None:
+            return
+        tel, cam, mask = devs
+        if not cam.video:
+            return
+        from ...core import devices as dv
+
+        scale = dv.plate_scale(tel, cam, int(s.info.width))
+        if abs(round(scale, 3) - (s.params.scale_arcsec_px or 0)) > 1e-6:
+            self._apply_setup(tel, cam, mask, int(s.info.width), scale, keep_db=True)
+            self._show_setup(tr(" · recalculada para un video de {} px de ancho").format(s.info.width))
 
     def _pick_out(self):
         d = choose_folder(self, "Carpeta de salida", self.out.text() or "")
         if d:
             self.out.setText(d)
-
-    # Perfiles de equipo (un solo JSON para los dos modos)
-    def _profiles_path(self):
-        root = self.s.history.root
-        path = os.path.join(root, "perfiles.json")
-        if not os.path.isfile(path):  # versiones anteriores: un archivo por modo; se unen la primera vez
-            import json
-
-            merged = {}
-            for mode in ("educativo", "analisis"):
-                try:
-                    with open(os.path.join(root, f"perfiles_{mode}.json"), encoding="utf-8") as f:
-                        merged.update(json.load(f))
-                except Exception:
-                    pass
-            if merged:
-                with open(path, "w", encoding="utf-8") as f:
-                    json.dump(merged, f, ensure_ascii=False, indent=1)
-        return path
-
-    def _read_profiles(self) -> dict:
-        import json
-
-        try:
-            with open(self._profiles_path(), encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-
-    def _reload_profiles(self):
-        self.prof.clear()
-        self.prof.addItem("—", None)
-        for k in sorted(self._read_profiles()):
-            self.prof.addItem(k, k)
-
-    def _current_profile(self) -> dict:
-        p = self.s.params
-        return {"D_cm": p.D_cm, "B_cm": p.B_cm, "lambda_nm": p.lambda_nm, "scale": p.scale_arcsec_px,
-                "pixel_um": self.pix.value(), "focal_mm": self.focal.value(), "sensor_mm": self.sensor.value(),
-                "video": self.is_video.isChecked()}
-
-    def _write_profiles(self, d: dict):
-        import json
-
-        with open(self._profiles_path(), "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, indent=1)
-
-    def _say(self, text: str):
-        self.prof_msg.setText(text)
-        self.prof_msg.setStyleSheet(f"color:{theme.pal['good']}; font-weight:600;")
-
-    def _save_profile(self):
-        name, ok = ask_text(self, "Guardar perfil", "Nombre del perfil (ej. «Celestron 8 + Nikon D5300»):")
-        name = name.strip()
-        if not ok or not name:
-            return
-        d = self._read_profiles()
-        if name in d and not ask(self, "Guardar perfil", tr("Ya existe un perfil llamado «{}». ¿Reemplazarlo?").format(name)):
-            return
-        d[name] = self._current_profile()
-        self._write_profiles(d)
-        self._reload_profiles()
-        self.prof.setCurrentIndex(self.prof.findData(name))
-        self._say(tr("Perfil «{}» guardado ✓").format(name))
-
-    def _update_profile(self):
-        k = self.prof.currentData()
-        if not k:
-            self._say("")
-            notify(self, "Actualizar perfil", "Primero elige en la lista el perfil que quieres reescribir.")
-            return
-        d = self._read_profiles()
-        d[k] = self._current_profile()
-        self._write_profiles(d)
-        self._say(tr("Perfil «{}» actualizado con los valores actuales ✓").format(k))
-
-    def _rename_profile(self):
-        k = self.prof.currentData()
-        if not k:
-            notify(self, "Renombrar perfil", "Primero elige en la lista el perfil que quieres renombrar.")
-            return
-        name, ok = ask_text(self, "Renombrar perfil", "Nombre nuevo:", text=k)
-        name = name.strip()
-        if not ok or not name or name == k:
-            return
-        d = self._read_profiles()
-        if name in d and not ask(self, "Renombrar perfil", tr("Ya existe un perfil llamado «{}». ¿Reemplazarlo?").format(name)):
-            return
-        d[name] = d.pop(k)
-        self._write_profiles(d)
-        self._reload_profiles()
-        self.prof.setCurrentIndex(self.prof.findData(name))
-        self._say(tr("Perfil renombrado a «{}» ✓").format(name))
-
-    def _load_profile(self):
-        k = self.prof.currentData()
-        if not k:
-            return
-        v = self._read_profiles().get(k)
-        if not v:
-            return
-        self._loading = True
-        self.D.setValue(v.get("D_cm", 2.5))
-        self.B.setValue(v.get("B_cm", 14))
-        self.lam.setValue(v.get("lambda_nm", 550))
-        if v.get("pixel_um"):
-            self.pix.setValue(v["pixel_um"])
-        if v.get("focal_mm"):
-            self.focal.setValue(v["focal_mm"])
-        if v.get("sensor_mm"):
-            self.sensor.setValue(v["sensor_mm"])
-        if "video" in v:
-            self.is_video.setChecked(bool(v["video"]))
-        self._calc()
-        sc = v.get("scale")
-        self.scale.setText("" if not sc else fnum(sc, 3))
-        self._loading = False
-        self._changed()
-        self._say(tr("Perfil «{}» cargado") .format(k) + (tr(" · resultados actualizados sin volver a procesar") if self.s.result is not None else ""))
-
-    def _del_profile(self):
-        k = self.prof.currentData()
-        if not k:
-            return
-        if not ask(self, "Eliminar perfil", tr("¿Eliminar el perfil «{}»?").format(k)):
-            return
-        d = self._read_profiles()
-        d.pop(k, None)
-        self._write_profiles(d)
-        self._reload_profiles()
-        self._say(tr("Perfil «{}» eliminado").format(k))
 
 
 # =============================================================================
