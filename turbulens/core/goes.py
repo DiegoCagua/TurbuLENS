@@ -72,7 +72,9 @@ CHANNEL_INFO = {
 }
 DEFAULT_CHANNELS = (13,)
 
-_NAME_RE = re.compile(r"OR_ABI-L2-CMIPF-M(\d)C(\d\d)_G(\d\d)_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})(\d)_e\d+_c\d+\.nc$")
+# El navegador agrega « (1)», «(2)»… cuando un archivo se descarga dos veces: se acepta antes de «.nc».
+_NAME_RE = re.compile(r"OR_ABI-L2-CMIPF-M(\d)C(\d\d)_G(\d\d)_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})(\d)_e\d+_c\d+"
+                      r"(?:\s*\(\d+\)|[_-]\d+)?\.nc$", re.IGNORECASE)
 
 
 def channel_unit(ch: int) -> str:
@@ -101,6 +103,30 @@ class RemoteFile:
     @property
     def url(self) -> str:
         return f"{BUCKET_URL.format(sat=self.sat)}/{self.key}"
+
+
+def time_from_file(f) -> Optional[dt.datetime]:
+    """Inicio del escaneo leído del propio NetCDF (atributo ``time_coverage_start`` o variable ``t``)."""
+    try:
+        v = f.attrs.get("time_coverage_start")
+        if isinstance(v, bytes):
+            v = v.decode("ascii", "ignore")
+        if isinstance(v, np.ndarray):
+            v = v.ravel()[0]
+            v = v.decode("ascii", "ignore") if isinstance(v, bytes) else str(v)
+        if v:
+            v = str(v).strip().rstrip("Z")
+            v = v.split(".")[0]
+            return dt.datetime.strptime(v, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+    except Exception:
+        pass
+    try:
+        t = float(np.asarray(f["t"][()]).ravel()[0])  # segundos desde 2000-01-01 12:00 UTC (J2000)
+        if math.isfinite(t):
+            return dt.datetime(2000, 1, 1, 12, tzinfo=dt.timezone.utc) + dt.timedelta(seconds=t)
+    except Exception:
+        pass
+    return None
 
 
 def parse_name(name: str) -> Optional[dict]:
@@ -476,13 +502,16 @@ def read_point(path, lat: float, lon: float, half_km: float = 150.0, box_km: flo
         ch = int(info.get("channel") or np.asarray(f["band_id"][()]).ravel()[0])
         sat = int(info.get("sat") or 0)
         col, row, ok = proj.pixel(lat, lon)
-        res = ChannelReading(ch, path, sat, info.get("start"), lat, lon, col, row, ok, unit=channel_unit(ch),
+        start = time_from_file(f) or info.get("start")
+        res = ChannelReading(ch, path, sat, start, lat, lon, col, row, ok, unit=channel_unit(ch),
                              pixel_km=proj.pixel_km, proj=proj)
+        if start is None:
+            res.notes.append("No se pudo saber la hora de esta imagen (ni por el nombre ni por su contenido).")
         if not ok:
             res.notes.append("El punto no se ve desde el satélite o cae fuera de la imagen.")
             return res
         r, c = int(round(row)), int(round(col))
-        bhalf = int(round(box_km / 2 / max(proj.pixel_km, 1e-3))) if box_km > 0 else 1
+        bhalf = int(round(box_km / 2 / max(proj.pixel_km, 1e-3))) if box_km > 0 else 0  # 0 km: solo el píxel
         half = max(2, int(round(half_km / max(proj.pixel_km, 1e-3))), bhalf)
         r0, r1 = max(0, r - half), min(proj.ny, r + half + 1)
         c0, c1 = max(0, c - half), min(proj.nx, c + half + 1)

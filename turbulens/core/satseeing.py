@@ -11,9 +11,11 @@ Método de Cavazzani, Ortolani y Zitelli (2012, arXiv:1112.3497), adaptado a los
 
 * La turbulencia entre 4 y 8 km es proporcional a cuánto se aparta F de su tendencia durante la noche::
 
-      ∫ Cn²(z) dz  (4–8 km)  =  Λ(θ) · |F − F_tendencia| / z ,    Λ(θ) = 10⁻¹² / cos θ
+      ∫ Cn²(z) dz  (4–8 km)  =  Λ(θ) · |F − F_tendencia| / z ,    Λ(θ) = Λ₀ / cos θ
 
-  con θ el ángulo cenital del satélite visto desde el sitio y z el espesor de la capa (4 km, en km).
+  con θ el ángulo cenital del satélite visto desde el sitio y z el espesor de la capa. Cavazzani et al. usan
+  Λ₀ = 10⁻¹² con z = 4 km para GOES-12; ese valor no se traslada a otro satélite ni a otro sitio, así que Λ₀ es un
+  parámetro que se calibra con un DIMM (en Bogotá, con las mediciones del curso: Λ₀ = 6,4 × 10⁻¹² y z = 1).
 
 * Con la integral en el modelo de Kolmogorov (r₀ y ε = 0,98 λ/r₀)::
 
@@ -21,7 +23,8 @@ Método de Cavazzani, Ortolani y Zitelli (2012, arXiv:1112.3497), adaptado a los
 
 El método es empírico (se comparó con el seeing medido en Paranal y en el Roque de los Muchachos): sirve para comparar horas y noches en un mismo
 sitio y debe contrastarse con un DIMM. Las temperaturas de los canales infrarrojos cambian con el Sol, así que de
-día los valores no son comparables con los de la noche.
+día los valores no son comparables con los de la noche. Con nubes sobre el sitio, T13 baja varios kelvin y las
+desviaciones de F son por las nubes y no por la turbulencia: esos instantes se marcan como nublados y no se usan.
 """
 
 from __future__ import annotations
@@ -35,7 +38,15 @@ from typing import Optional
 import numpy as np
 
 ARCSEC = 206264.80624709636
-LAMBDA_COEF = 1e-12  # Λ(θ) = 10⁻¹² / cos θ
+LAMBDA_COEF = 1e-12  # Λ₀ de Cavazzani et al. (GOES-12, z = 4 km)
+
+# Calibraciones de Λ₀: (Λ₀, z en km, descripción)
+LAMBDA_PRESETS = {
+    "bogota": (6.4e-12, 1.0, "Bogotá: calibrado con el DIMM (Λ₀ = 6,4 × 10⁻¹², z = 1)"),
+    "cavazzani": (1e-12, 4.0, "Cavazzani et al. 2012, GOES-12 (Λ₀ = 10⁻¹², z = 4 km)"),
+}
+CLOUD_DROP_K = 5.0  # T13 tantos kelvin por debajo de la referencia despejada = nublado
+MIN_SERIES_HOURS = 2.5
 SEEING_CHANNELS = (9, 13, 16)
 GOES_EAST_LON = -75.2  # posición real de GOES-16/19 (la proyección de los archivos usa −75,0)
 
@@ -87,10 +98,11 @@ def f_stability(t9: float, t13: float, t16: float) -> float:
     return t9 - (t16 - t13)
 
 
-def seeing_from_deviation(dF: float, theta_deg: float, z_km: float = 4.0, lambda_nm: float = 500.0) -> dict:
+def seeing_from_deviation(dF: float, theta_deg: float, z_km: float = 4.0, lambda_nm: float = 500.0,
+                          lambda0: float = LAMBDA_COEF) -> dict:
     """Seeing (″), r₀ (cm) y ∫Cn²dz (m^(1/3)) a partir de |F − F_tendencia| (K)."""
     lam = lambda_nm * 1e-9
-    big_l = LAMBDA_COEF / max(1e-6, math.cos(math.radians(theta_deg)))
+    big_l = lambda0 / max(1e-6, math.cos(math.radians(theta_deg)))
     cn2 = big_l * abs(dF) / z_km if math.isfinite(dF) else float("nan")
     if not math.isfinite(cn2):
         return {"cn2": float("nan"), "seeing": float("nan"), "r0_cm": float("nan"), "Lambda": big_l}
@@ -157,6 +169,7 @@ class SatInstant:
     r0_cm: float = float("nan")
     scan: Optional[dt.datetime] = None
     note: str = ""
+    cloudy: bool = False
 
     @property
     def hours(self) -> float:
@@ -171,8 +184,12 @@ class SatParams:
     z_km: float = 4.0
     lambda_nm: float = 500.0
     criterion: str = "noche"
-    box_km: float = 111.0  # 1° × 1° como en Cavazzani et al.
+    box_km: float = 0.0  # solo el píxel del sitio; 111 km = 1° × 1° como en Cavazzani et al.
     sat_lon: float = GOES_EAST_LON
+    lambda0: float = LAMBDA_COEF
+    cloud_check: bool = True
+    cloud_drop_k: float = CLOUD_DROP_K
+    t13_clear: float = 0.0  # T13 de referencia con cielo despejado (K); 0 = el máximo de la serie
 
     @property
     def theta(self) -> float:
@@ -196,20 +213,56 @@ def compute_series(instants: list[SatInstant], p: SatParams) -> str:
         it.T9, it.T13, it.T16 = vals[9], vals[13], vals[16]
         it.F = f_stability(it.T9, it.T13, it.T16)
         it.used = math.isfinite(it.F) and it.sun_alt < limit
+        it.cloudy = False
         if not math.isfinite(it.F):
             it.note = "faltan canales"
         elif not it.used:
             it.note = "excluido por la altura del Sol"
+        else:
+            it.note = ""
         hours.append((it.local.date() - day0).days * 24 + it.hours)
         scans = [r.start for r in it.readings.values() if r is not None and r.start]
         it.scan = min(scans) if scans else None
+    # Nubes: T13 (10,3 µm, ventana atmosférica) cae varios kelvin cuando hay nubes sobre el sitio
+    if p.cloud_check:
+        t13 = [i.T13 for i in instants if i.used and math.isfinite(i.T13)]
+        ref = p.t13_clear if p.t13_clear > 0 else (max(t13) if t13 else float("nan"))
+        for it in instants:
+            if it.used and math.isfinite(it.T13) and math.isfinite(ref) and it.T13 < ref - p.cloud_drop_k:
+                it.used, it.cloudy = False, True
+                it.note = "nublado (T13 bajo)"
     tr_vals, method = trend(np.array(hours), np.array([i.F for i in instants]), np.array([i.used for i in instants]))
     for it, ft in zip(instants, tr_vals):
         it.F_trend = float(ft)
         it.dF = abs(it.F - it.F_trend) if it.used else float("nan")
-        s = seeing_from_deviation(it.dF, p.theta, p.z_km, p.lambda_nm)
+        s = seeing_from_deviation(it.dF, p.theta, p.z_km, p.lambda_nm, p.lambda0)
         it.cn2, it.seeing, it.r0_cm = s["cn2"], s["seeing"], s["r0_cm"]
     return method
+
+
+def series_warnings(instants: list[SatInstant]) -> list[tuple]:
+    """Avisos sobre la serie, como (plantilla, argumentos): pocas horas para la tendencia, instantes nublados."""
+    out = []
+    used = [i for i in instants if i.used]
+    if len(used) >= 2:
+        h = series_hours(instants)
+        hu = [h[k] for k, i in enumerate(instants) if i.used]
+        span = max(hu) - min(hu)
+        if span < MIN_SERIES_HOURS:
+            out.append(("La serie usada dura {} h: con menos de 2–3 horas la recta de tendencia absorbe parte de la "
+                        "variación y el seeing sale bajo. Carga de 18:30 a 22:30 o más.", (round(span, 1),)))
+    n_cloud = sum(1 for i in instants if i.cloudy)
+    if n_cloud:
+        out.append(("{} instantes con nubes sobre el sitio (T13 bajo): no se usan para el seeing.", (n_cloud,)))
+    return out
+
+
+def calibrate_lambda0(instants: list[SatInstant], p: SatParams, dimm_seeing: float) -> float:
+    """Λ₀ con el que la mediana del seeing satelital iguala la de un DIMM (el seeing va como Λ₀^(3/5))."""
+    see = [i.seeing for i in instants if i.used and math.isfinite(i.seeing) and i.seeing > 0]
+    if not see or not (dimm_seeing > 0):
+        return float("nan")
+    return p.lambda0 * (dimm_seeing / float(np.median(see))) ** (5 / 3)
 
 
 def series_hours(instants: list[SatInstant]) -> np.ndarray:
@@ -240,11 +293,14 @@ def write_series_csv(path: str, instants: list[SatInstant], p: SatParams, method
         w.writerow(["latitud", p.lat])
         w.writerow(["longitud", p.lon])
         w.writerow(["angulo_cenital_satelite_grados", f"{p.theta:.3f}"])
-        w.writerow(["Lambda(theta)", f"{LAMBDA_COEF / math.cos(math.radians(p.theta)):.4e}"])
+        w.writerow(["Lambda0", f"{p.lambda0:.4e}"])
+        w.writerow(["Lambda(theta)", f"{p.lambda0 / math.cos(math.radians(p.theta)):.4e}"])
         w.writerow(["z_km", p.z_km])
         w.writerow(["lambda_nm", p.lambda_nm])
         w.writerow(["cuadro_promedio_km", p.box_km])
         w.writerow(["criterio_sol", p.criterion])
+        w.writerow(["descartar_nubes", "sí" if p.cloud_check else "no"])
+        w.writerow(["umbral_nubes_K", p.cloud_drop_k])
         w.writerow(["tendencia", method])
         if footer:
             w.writerow([footer])

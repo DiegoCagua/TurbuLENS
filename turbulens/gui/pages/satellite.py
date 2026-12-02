@@ -309,10 +309,34 @@ class GoesPage(Page):
         self.zkm.setValue(float(st.value("goes/z", 4.0)))
         self.zkm.setSuffix(" km")
         self.box = QComboBox()
-        self.box.addItem("1° × 1° (≈111 km, como en el artículo)", 111.0)
+        self.box.addItem("Solo el píxel del sitio (≈2 km)", 0.0)
         self.box.addItem("3 × 3 píxeles (≈6 km)", 6.0)
-        self.box.addItem("Solo el píxel del sitio", 0.0)
-        self.box.setCurrentIndex(int(st.value("goes/cuadro", 0, type=int)))
+        self.box.addItem("1° × 1° (≈111 km, como en el artículo)", 111.0)
+        self.box.setToolTip(tr("Un cuadro grande promedia y suaviza F: las desviaciones caen y el seeing sale más bajo. "
+                               "Alrededor de Bogotá, 1° × 1° además mezcla cordillera y llanos."))
+        self.box.setCurrentIndex(max(0, self.box.findData(float(st.value("goes/cuadro_km", 0.0)))))
+        # Λ₀: la constante del método; se calibra con un DIMM
+        self.lam0_preset = QComboBox()
+        for k, (l0, z, txt) in ss.LAMBDA_PRESETS.items():
+            self.lam0_preset.addItem(txt, k)
+        self.lam0_preset.addItem("Propio (calibrado por ti)", "propio")
+        self.lam0 = DecSpin()
+        self.lam0.setRange(0.001, 10000)
+        self.lam0.setDecimals(3)
+        self.lam0.setSuffix(" × 10⁻¹²")
+        self.lam0.setValue(float(st.value("goes/lambda0", 6.4)))
+        self.lam0_preset.setCurrentIndex(max(0, self.lam0_preset.findData(str(st.value("goes/lambda0_origen", "bogota")))))
+        self.lam0_preset.activated.connect(self._lam0_preset)
+        self.lam0.valueChanged.connect(self._lam0_edited)
+        self.cal_b = button("Calibrar con un DIMM…", slot=self.calibrate_lambda0,
+                            tip="Ajusta Λ₀ para que la mediana del seeing satelital iguale la del DIMM esa noche")
+        self.cloud_cb = QCheckBox(tr("Descartar instantes con nubes: T13 más de"))
+        self.cloud_cb.setChecked(st.value("goes/nubes", "true") in (True, "true"))
+        self.cloud_k = DecSpin()
+        self.cloud_k.setRange(1, 30)
+        self.cloud_k.setDecimals(1)
+        self.cloud_k.setSuffix(" K")
+        self.cloud_k.setValue(float(st.value("goes/nubes_k", ss.CLOUD_DROP_K)))
         self.crit = QComboBox()
         for k, (lim, txt) in ss.SUN_CRITERIA.items():
             self.crit.addItem(txt, k)
@@ -325,6 +349,21 @@ class GoesPage(Page):
                           "stretch"), 0, 1)
         sg.addWidget(label("Criterio del Sol"), 1, 0)
         sg.addLayout(hbox(self.crit, self.theta_lbl, 1), 1, 1)
+        sg.addWidget(label("Constante Λ₀"), 2, 0)
+        sg.addLayout(hbox(self.lam0_preset, self.lam0, self.cal_b, HelpButton(
+            "<b>La constante Λ₀</b><br>El método relaciona la turbulencia con lo que F se aparta de su tendencia: "
+            "∫Cn²dz = Λ₀/cos θ · |F − F_tendencia|/z. Cavazzani et al. (2012) usan Λ₀ = 10⁻¹² con z = 4 km, pero lo "
+            "calibraron con GOES-12 en Paranal y La Palma: en Bogotá, con GOES-19, ese valor da seeing de 0,1–0,7″, "
+            "imposibles para el sitio.<br><br>La calibración del curso contra el DIMM de Bogotá da <b>Λ₀ = 6,4 × 10⁻¹² "
+            "con z = 1</b>. Si mides con el DIMM la misma noche, «Calibrar con un DIMM…» ajusta Λ₀ para que la mediana "
+            "del seeing del satélite sea igual a la del DIMM (el seeing va como Λ₀^(3/5))."), "stretch"), 2, 1)
+        sg.addWidget(label("Nubes"), 3, 0)
+        sg.addLayout(hbox(self.cloud_cb, self.cloud_k, label("por debajo de la hora más despejada", "small"), HelpButton(
+            "<b>Nubes sobre el sitio</b><br>El canal 13 (10,3 µm) ve la temperatura del suelo cuando el cielo está "
+            "despejado y la de las nubes cuando las hay, que son más frías. Si T13 en el sitio cae varios kelvin por "
+            "debajo de la hora más despejada de la serie, ese instante se marca como nublado: las variaciones de F "
+            "vienen de las nubes y no de la turbulencia, así que no se calcula su seeing ni entra en la tendencia."),
+            "stretch"), 3, 1)
         self.sp.add(sg)
         self.lay.addWidget(self.sp)
 
@@ -503,7 +542,51 @@ class GoesPage(Page):
     def _update_theta(self, *_):
         th = ss.satellite_zenith_deg(self.lat.value(), self.lon.value())
         self.theta_lbl.setText(tr("Ángulo cenital del satélite θ = {}° · Λ(θ) = {}").format(
-            num(th, 2), sci(ss.LAMBDA_COEF / math.cos(math.radians(th)), 3)))
+            num(th, 2), sci(self.lam0.value() * 1e-12 / math.cos(math.radians(th)), 3)))
+
+    def _lam0_preset(self, *_):
+        k = self.lam0_preset.currentData()
+        if k in ss.LAMBDA_PRESETS:
+            l0, z, _ = ss.LAMBDA_PRESETS[k]
+            self._setting_lam0 = True
+            self.lam0.setValue(l0 * 1e12)
+            self.zkm.setValue(z)
+            self._setting_lam0 = False
+        self._update_theta()
+
+    def _lam0_edited(self, *_):
+        if not getattr(self, "_setting_lam0", False):
+            k = self.lam0_preset.currentData()
+            if k in ss.LAMBDA_PRESETS and abs(ss.LAMBDA_PRESETS[k][0] * 1e12 - self.lam0.value()) > 1e-9:
+                self.lam0_preset.setCurrentIndex(self.lam0_preset.findData("propio"))
+        self._update_theta()
+
+    def calibrate_lambda0(self):
+        from PySide6.QtWidgets import QInputDialog
+
+        inst = getattr(self, "instants", None) or []
+        if not any(i.used and math.isfinite(i.seeing) for i in inst):
+            notify(self, "Calibrar Λ₀", "Primero calcula el seeing de una noche con el satélite; después escribe el seeing "
+                                        "que midió el DIMM esa misma noche.", "info")
+            return
+        guess = 0.0
+        try:
+            recs = self.main.sessions["analisis"].history.list()
+            vals = [r.get("eps") for r in recs[:5] if r.get("eps")]
+            guess = float(np.median(vals)) if vals else 2.0
+        except Exception:
+            guess = 2.0
+        v, ok = QInputDialog.getDouble(self, tr("Calibrar Λ₀ con un DIMM"),
+                                       tr("Mediana del seeing medido con el DIMM esa noche (″):"), guess, 0.1, 20, 2)
+        if not ok:
+            return
+        l0 = ss.calibrate_lambda0(inst, self.params, v)
+        if not math.isfinite(l0):
+            return
+        self.lam0_preset.setCurrentIndex(self.lam0_preset.findData("propio"))
+        self.lam0.setValue(l0 * 1e12)
+        self._save_settings()
+        self.show_instants(inst)
 
     def _update_folder(self):
         self.folder_lbl.setText(tr("Carpeta: {}").format(self.folder) if self.folder else tr("Carpeta: (sin elegir)"))
@@ -528,13 +611,19 @@ class GoesPage(Page):
         st.setValue("goes/seeing", "true" if self.seeing_cb.isChecked() else "false")
         st.setValue("goes/lambda", self.lam.value())
         st.setValue("goes/z", self.zkm.value())
-        st.setValue("goes/cuadro", self.box.currentIndex())
+        st.setValue("goes/cuadro_km", float(self.box.currentData()))
+        st.setValue("goes/lambda0", self.lam0.value())
+        st.setValue("goes/lambda0_origen", self.lam0_preset.currentData())
+        st.setValue("goes/nubes", "true" if self.cloud_cb.isChecked() else "false")
+        st.setValue("goes/nubes_k", self.cloud_k.value())
         st.setValue("goes/criterio", self.crit.currentData())
         st.setValue("goes/modo", self.mode.currentIndex())
 
     def sat_params(self) -> ss.SatParams:
         return ss.SatParams(self.lat.value(), self.lon.value(), z_km=self.zkm.value(), lambda_nm=float(self.lam.value()),
-                            criterion=str(self.crit.currentData()), box_km=float(self.box.currentData()))
+                            criterion=str(self.crit.currentData()), box_km=float(self.box.currentData()),
+                            lambda0=self.lam0.value() * 1e-12, cloud_check=self.cloud_cb.isChecked(),
+                            cloud_drop_k=self.cloud_k.value())
 
     # ------------------------------------------------------------ trabajo
     def start(self):
@@ -629,12 +718,17 @@ class GoesPage(Page):
         off = float(self.zone.currentData())
         self._save_settings()
 
+        self._unplaced = []
+
         def work(job):
             groups: dict = {}
             for i, p in enumerate(ps):
                 job.progress.emit(tr("Leyendo {} ({} de {})…").format(os.path.basename(p), i + 1, len(ps)), i, len(ps))
                 r = goes.read_point(p, lat, lon, half, box_km)
-                start = r.start or dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
+                if r.start is None:  # sin hora no se puede ubicar en la serie
+                    self._unplaced.append(os.path.basename(p))
+                    continue
+                start = r.start
                 key = start.replace(second=0, microsecond=0, minute=start.minute - start.minute % 10)
                 groups.setdefault(key, {})[r.channel] = r
             out = []
@@ -720,6 +814,9 @@ class GoesPage(Page):
             msg = tr("Listo: {} horas, {} imágenes leídas.").format(len(instants), n_ch)
         if self.eval_dir:
             msg += " " + tr("Resultados en: {}").format(self.eval_dir)
+        if getattr(self, "_unplaced", None):
+            msg += " " + tr("No se pudo saber la hora de {} archivo(s), que no se usaron: {}.").format(
+                len(self._unplaced), ", ".join(self._unplaced[:4]) + ("…" if len(self._unplaced) > 4 else ""))
         self.state.setText(msg)
         if instants:
             self.stable.selectRow(0)
@@ -773,6 +870,8 @@ class GoesPage(Page):
                 tr(self.method), n_used, num(self.params.theta, 2), num(self.params.z_km, 1), integer(self.params.lambda_nm))
             if n_used < 3:
                 txt += " " + tr("Con menos de 3 horas de noche no se puede ajustar la tendencia: amplía el intervalo.")
+            for tpl, args in ss.series_warnings(self.instants):
+                txt += " " + tr(tpl).format(*[num(a, 1) if isinstance(a, float) else a for a in args])
             if okp.any():
                 txt += " " + tr("Seeing: mediana {}″, de {}″ a {}″.").format(
                     num(float(np.nanmedian(see[okp])), 2), num(float(np.nanmin(see[okp])), 2), num(float(np.nanmax(see[okp])), 2))
@@ -896,8 +995,9 @@ class GoesPage(Page):
                 fh.write(tr("Lugar: latitud {}, longitud {}").format(p.lat, p.lon) + "\n")
                 fh.write(tr("Canales: {}").format(", ".join(str(c) for c in self.channels())) + "\n")
                 if do_seeing:
-                    fh.write(tr("Seeing: F = T9 − (T16 − T13); ∫Cn² dz = Λ(θ)·|F − F_tendencia|/z; Λ(θ) = 1e-12/cos θ; "
+                    fh.write(tr("Seeing: F = T9 − (T16 − T13); ∫Cn² dz = Λ(θ)·|F − F_tendencia|/z; Λ(θ) = Λ₀/cos θ; "
                                 "FWHM = 0,58·λ^(−1/5)·[4π²·Λ(θ)·|F − F_tendencia|/z]^(3/5)") + "\n")
+                    fh.write(tr("Λ₀ = {} ({})").format(f"{p.lambda0:.3e}", self.lam0_preset.currentText()) + "\n")
                     fh.write(tr("θ = {}°, z = {} km, λ = {} nm, cuadro {} km, criterio del Sol: {}, tendencia: {}").format(
                         f"{p.theta:.3f}", p.z_km, p.lambda_nm, p.box_km, p.criterion, self.method) + "\n")
                     fh.write(tr("Método: Cavazzani, Ortolani y Zitelli (2012), arXiv:1112.3497.") + "\n")

@@ -411,3 +411,41 @@ def test_satellite_without_images_says_so_and_saves_nothing(app, tmp_path):
     assert "Listo" not in pg.state.text() and "conexión" in pg.state.text()
     assert pg.stable.rowCount() == 3
     w.close()
+
+
+
+def test_satellite_diagnosis_fixes():
+    """Λ₀ como parámetro, nubes por T13, archivos con « (1)» y el píxel del sitio solo."""
+    from turbulens.core import goes
+    from turbulens.core import satseeing as ss
+
+    n = goes.parse_name("OR_ABI-L2-CMIPF-M6C13_G19_s20262900140210_e20262900149577_c20262900149577 (1).nc")
+    assert n and n["channel"] == 13 and n["start"].hour == 1
+    s1 = ss.seeing_from_deviation(0.2, 0.0, 1.0, 500.0, 6.4e-12)["seeing"]
+    s0 = ss.seeing_from_deviation(0.2, 0.0, 1.0, 500.0, 1e-12)["seeing"]
+    assert s1 == pytest.approx(s0 * 6.4 ** 0.6, rel=1e-6)
+
+    class R:
+        def __init__(self, v):
+            self.box_mean, self.visible, self.start = v, True, None
+
+    tz = dt.timezone(dt.timedelta(hours=-5))
+    inst = []
+    for k in range(9):
+        loc = dt.datetime(2026, 10, 16, 19, 0, tzinfo=tz) + dt.timedelta(minutes=30 * k)
+        t13 = 270.0 if k in (3, 4) else 284.8
+        inst.append(ss.SatInstant(local=loc, utc=loc.astimezone(UTC),
+                                  readings={9: R(240.0 + 0.1 * k), 13: R(t13), 16: R(250.0)}))
+    p = ss.SatParams(goes.OAN_LAT, goes.OAN_LON, z_km=1.0, lambda0=6.4e-12)
+    ss.compute_series(inst, p)
+    assert [i.cloudy for i in inst] == [k in (3, 4) for k in range(9)]
+    assert all(not i.used for i in inst if i.cloudy)
+    assert any("nubes" in t for t, _ in ss.series_warnings(inst))
+    l0 = ss.calibrate_lambda0([dataclasses_replace(i, seeing=1.0) for i in inst if i.used], p, 2.0)
+    assert l0 == pytest.approx(6.4e-12 * 2 ** (5 / 3), rel=1e-6)
+
+
+def dataclasses_replace(obj, **kw):
+    import dataclasses
+
+    return dataclasses.replace(obj, **kw)

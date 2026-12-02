@@ -1,4 +1,6 @@
 p = np.array([A, cx, cy, min(sx, w / 2), min(sy, h / 2), B])
+if model != "gauss" or oversample > 1:
+    return _finish_generic(model, p, x, y, v, x0, y0, w, h, oversample, max_iter)
 lam = 1e-3
 f, J = _model_jac(p, x, y)
 r = v - f

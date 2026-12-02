@@ -148,6 +148,25 @@ class OanDevicesDialog(QDialog):
             self.g.addLayout(hbox(add_b, del_b), r, 2)
         self.g.addWidget(label("Ancho del video"), 3, 0)
         self.g.addLayout(hbox(self.vw, 12, self.vw_note, 1), 3, 1, 1, 2)
+        st = QSettings("TurbuLENS", "TurbuLENS")
+        self.red = DecSpin()
+        self.red.setRange(0.2, 5.0)
+        self.red.setDecimals(3)
+        self.red.setPrefix("× ")
+        self.red.setValue(float(st.value("oan/reductor", 1.0)))
+        self.red.setFixedWidth(130)
+        self.red.setToolTip(tr("Multiplica la focal: un reductor f/6,3 en un f/10 es × 0,63; una Barlow 2× es × 2. Un "
+                               "reductor rara vez da su factor nominal: lo mejor es medir la escala con dos estrellas."))
+        self.binning = QSpinBox()
+        self.binning.setRange(1, 4)
+        self.binning.setValue(int(st.value("oan/binning", 1, type=int)))
+        self.binning.setFixedWidth(80)
+        self.binning.setToolTip(tr("Con binning 2 × 2 cada píxel de la imagen junta 2 × 2 píxeles del sensor: el píxel "
+                                   "efectivo es el doble y la escala también. Solo para cámaras astronómicas."))
+        self.g.addWidget(label("Reductor o Barlow"), 4, 0)
+        self.g.addLayout(hbox(self.red, 18, label("Binning"), self.binning, "stretch"), 4, 1, 1, 2)
+        self.red.valueChanged.connect(self._update)
+        self.binning.valueChanged.connect(self._update)
         self.g.setColumnStretch(1, 1)
         self._build_chips((last or "").split(","))
         card = Card(margins=(14, 12, 14, 12))
@@ -232,6 +251,15 @@ class OanDevicesDialog(QDialog):
         cam = dv.by_key(lists["cam"], self.rows["cam"]["chips"].value())
         mask = dv.by_key(lists["mask"], self.rows["mask"]["chips"].value())
         vw = self.vw.value() if cam.video else None  # solo las cámaras de fotos reducen el sensor en el video
+        import dataclasses
+
+        f = self.red.value() if hasattr(self, "red") else 1.0
+        if abs(f - 1.0) > 1e-6:
+            tel = dataclasses.replace(tel, focal_mm=tel.focal_mm * f, name=f"{tel.name} × {num(f, 3)}")
+        b = self.binning.value() if hasattr(self, "binning") else 1
+        if b > 1 and not cam.video:
+            cam = dataclasses.replace(cam, width_px=max(1, cam.width_px // b), height_px=max(1, cam.height_px // b),
+                                      name=f"{cam.name} ({b}×{b})")
         return tel, cam, mask, vw, dv.plate_scale(tel, cam, vw)
 
     def _update(self, *_):

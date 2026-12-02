@@ -1036,7 +1036,12 @@ class ParamsPage(Page):
             return
         tel, cam, mask, vw, scale = dlg.selection()
         self.main.settings.setValue("oan/ultimo", f"{tel.key},{cam.key},{mask.key}")
+        self.main.settings.setValue("oan/reductor", dlg.red.value())
+        self.main.settings.setValue("oan/binning", dlg.binning.value())
         self._apply_setup(tel, cam, mask, vw, scale)
+        self._setup.update({"red": dlg.red.value(), "bin": dlg.binning.value()})
+        self._remember()
+        self._show_setup(getattr(self, "_setup_extra", ""))
 
     def _apply_setup(self, tel, cam, mask, vw, scale, keep_db: bool = False):
         """Pasa un montaje de Dispositivos a los campos y lo guarda como «el último montaje».
@@ -1092,10 +1097,20 @@ class ParamsPage(Page):
         if not st:
             return None
         ct, cc, cm = load_custom()
+        import dataclasses
+
         tel = dv.by_key(dv.TELESCOPES + ct, st["tel"])
         cam = dv.by_key(dv.CAMERAS + cc, st["cam"])
         mask = dv.by_key(dv.MASKS + cm, st["mask"])
-        return (tel, cam, mask) if tel and cam and mask else None
+        if not (tel and cam and mask):
+            return None
+        f, b = float(st.get("red", 1.0) or 1.0), int(st.get("bin", 1) or 1)
+        if abs(f - 1.0) > 1e-6:  # reductor o Barlow
+            tel = dataclasses.replace(tel, focal_mm=tel.focal_mm * f, name=f"{tel.name} × {num(f, 3)}")
+        if b > 1 and not cam.video:
+            cam = dataclasses.replace(cam, width_px=max(1, cam.width_px // b), height_px=max(1, cam.height_px // b),
+                                      name=f"{cam.name} ({b}×{b})")
+        return tel, cam, mask
 
     def _restore_setup(self):
         """Al abrir TurbuLENS: los últimos valores de Parámetros y, si venían de Dispositivos, el montaje."""

@@ -27,6 +27,42 @@ from ..widgets import (
 )
 from .base import Page
 
+def header_dict(text: str) -> dict:
+    """Tarjetas «CLAVE = valor» de una cabecera FITS ya escrita como texto."""
+    out = {}
+    for c in (text or "").splitlines():
+        if len(c) > 10 and c[8:10] == "= ":
+            v = c[10:].split(" /")[0].strip()
+            if v.startswith("'"):
+                out[c[:8].strip()] = v.strip("'").strip()
+            else:
+                try:
+                    out[c[:8].strip()] = float(v.replace("D", "E"))
+                except ValueError:
+                    out[c[:8].strip()] = v
+    return out
+
+
+def zenith_from_header(h: dict):
+    """Ángulo cenital (°) de la imagen: de CENTALT (altura) o, si no, de AIRMASS. None si no está."""
+    import math
+
+    alt = h.get("CENTALT", h.get("OBJCTALT", h.get("ALTITUDE")))
+    try:
+        alt = float(alt)
+        if 5 <= alt <= 90:
+            return 90.0 - alt
+    except (TypeError, ValueError):
+        pass
+    try:
+        x = float(h.get("AIRMASS"))
+        if x >= 1:
+            return math.degrees(math.acos(min(1.0, 1.0 / x)))
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
 def image_filter() -> str:
     """Filtro del selector de archivos (en el idioma activo)."""
     return (tr("Imágenes") + " (" + " ".join("*" + e for e in IMAGE_EXTS) + ");;FITS (*.fits *.fit *.fts);;"
@@ -225,8 +261,36 @@ class ImageViewerPage(Page):
         self.scale_s.valueChanged.connect(lambda v: (self.main.settings.setValue("imagenes/escala", v), self._show_fit()))
         st.add(hbox(label("Escala de placa", "small"), self.scale_s,
                     button("De Parámetros", slot=self._scale_from_params,
-                           tip="Usa la escala del modo medición (telescopio y cámara)"), "stretch"))
-        st.add(hbox(button("Medir la estrella de la región", "primary", self.measure_star), "stretch"))
+                           tip="Usa la escala del modo medición (telescopio y cámara)"),
+                    button("De la cabecera", slot=self._scale_from_header,
+                           tip="206,265 × XPIXSZ (µm, con el binning) ÷ FOCALLEN (mm). Ojo: FOCALLEN es la focal que "
+                               "se configuró en el programa de captura; con un reductor puede no ser la real."),
+                    "stretch"))
+        from ...core.starfit import MODELS
+
+        self.model_c = QComboBox()
+        for k, t in MODELS.items():
+            self.model_c.addItem(t, k)
+        self.model_c.setCurrentIndex(max(0, self.model_c.findData(str(self.main.settings.value("imagenes/modelo", "gauss")))))
+        self.model_c.currentIndexChanged.connect(
+            lambda *_: self.main.settings.setValue("imagenes/modelo", self.model_c.currentData()))
+        self.over_cb = QCheckBox(tr("Integrar sobre el píxel"))
+        self.over_cb.setChecked(True)
+        self.over_cb.setToolTip(tr("Promedia el modelo dentro de cada píxel en lugar de evaluarlo en su centro. Con "
+                                   "estrellas de 2–3 px de FWHM, evaluarlo en el centro las hace parecer un 4 % más anchas."))
+        self.zen_cb = QCheckBox(tr("Llevar al cenit"))
+        self.zen_cb.setChecked(True)
+        self.zen_cb.setToolTip(tr("Con la altura (CENTALT) o la masa de aire (AIRMASS) de la cabecera: "
+                                  "ε_cenit = ε · (cos z)^(3/5)."))
+        self.zen_cb.toggled.connect(lambda *_: self._show_fit())
+        st.add(hbox(label("Modelo", "small"), self.model_c, self.over_cb, self.zen_cb, "stretch"))
+        st.add(hbox(button("Medir la estrella de la región", "primary", self.measure_star),
+                    button("Medir todas las estrellas", slot=self.measure_all,
+                           tip="Detecta las estrellas de la imagen, descarta las saturadas, las vecinas y las del halo de "
+                               "una brillante, y ajusta cada una"), "stretch"))
+        st.add(hbox(button("Guardar como estrella 1", slot=self._star1,
+                           tip="Para medir la escala con dos estrellas de separación conocida"),
+                    button("Escala con dos estrellas…", slot=self._scale_two_stars), "stretch"))
         self.fit_lbl = label("Dibuja una región alrededor de una estrella y pulsa «Medir».", "small", wrap=True, rich=True)
         self.fit_lbl.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         from ..widgets import FormulaLabel
@@ -248,6 +312,44 @@ class ImageViewerPage(Page):
         gc.add(hbox(self.plot_c, "stretch"), self.c_plot)
         self.lay.addLayout(row)
         self.lay.addWidget(gc)
+
+    def _scale_from_header(self):
+        h = header_dict(self.header)
+        try:
+            px, fl = float(h.get("XPIXSZ")), float(h.get("FOCALLEN"))
+            if px > 0 and fl > 0:
+                self.scale_s.setValue(206.265 * px / fl)
+                return
+        except (TypeError, ValueError):
+            pass
+        notify(self, "Escala de placa", "La cabecera no tiene XPIXSZ y FOCALLEN: escribe la escala o mídela con dos "
+                                        "estrellas.", "info")
+
+    def _star1(self):
+        f = getattr(self, "fit", None)
+        if f is None or not f.ok:
+            notify(self, "Estrella 1", "Primero mide una estrella con «Medir la estrella de la región».", "info")
+            return
+        self.star1 = (f.x0, f.y0)
+        self.fit_lbl.setText(self.fit_lbl.text() + "<br>" + tr("Guardada como estrella 1. Ahora mide la segunda estrella y "
+                                                                "pulsa «Escala con dos estrellas…»."))
+
+    def _scale_two_stars(self):
+        from PySide6.QtWidgets import QInputDialog
+
+        f = getattr(self, "fit", None)
+        s1 = getattr(self, "star1", None)
+        if s1 is None or f is None or not f.ok or (abs(f.x0 - s1[0]) < 1 and abs(f.y0 - s1[1]) < 1):
+            notify(self, "Escala con dos estrellas", "Mide una estrella y guárdala como estrella 1; después mide otra "
+                                                     "estrella y vuelve a pulsar este botón.", "info")
+            return
+        d = float(np.hypot(f.x0 - s1[0], f.y0 - s1[1]))
+        v, ok = QInputDialog.getDouble(self, tr("Escala con dos estrellas"),
+                                       tr("Las dos estrellas están a {} px. ¿Cuál es su separación en el cielo (″)? "
+                                          "(de un catálogo, por ejemplo Gaia o Tycho-2)").format(num(d, 2)),
+                                       0.0, 0.0, 100000.0, 3)
+        if ok and v > 0:
+            self.scale_s.setValue(v / d)
 
     def _scale_from_params(self):
         sc = self.main.sessions["analisis"].params.scale_arcsec_px
@@ -433,7 +535,7 @@ class ImageViewerPage(Page):
         if sub.size > 250000:
             self.fit_lbl.setText(tr("La región es muy grande: dibuja una más pequeña alrededor de una sola estrella."))
             return
-        self.fit = fit_star(sub, x0, y0, m)
+        self.fit = fit_star(sub, x0, y0, m, model=self.model_c.currentData(), oversample=3 if self.over_cb.isChecked() else 1)
         self._show_fit()
         self.plot_c.setCurrentIndex(0)
         self._plot()
@@ -446,25 +548,74 @@ class ImageViewerPage(Page):
             self.fit_lbl.setText(tr("No se pudo medir: {}.").format(tr(f.message)))
             self.view.set_overlays([])
             return
+        import math
+
         sc = self.scale_s.value()
         lines = [tr("Centro: x = {}, y = {}").format(num(f.x0 + 1, 2), num(f.y0 + 1, 2)),
-                 tr("Pico sobre el fondo: {} · fondo: {}").format(fmt(f.amp), fmt(f.bg)),
-                 tr("σx = {} px · σy = {} px · elipticidad {}").format(num(f.sx, 2), num(f.sy, 2), num(f.ellipticity, 2)),
-                 tr("Radio al primer sigma (61 % del pico): <b>{} px</b>").format(num(f.sigma, 2)),
-                 tr("FWHM (50 % del pico) = 2,355·σ: <b>{} px</b>").format(num(f.fwhm, 2))]
+                 tr("Pico sobre el fondo: {} · fondo: {}").format(fmt(f.amp), fmt(f.bg))]
+        if f.model_name == "gauss":
+            lines.append(tr("σx = {} px · σy = {} px · elipticidad {}").format(num(f.sx, 2), num(f.sy, 2),
+                                                                               num(f.ellipticity, 2)))
+        else:
+            lines.append(tr("FWHM de los ejes: {} y {} px · ángulo {}° · elipticidad {}").format(
+                num(f.fwhm_x, 2), num(f.fwhm_y, 2), num(math.degrees(f.theta), 0), num(f.ellipticity, 2)))
+            if f.model_name == "moffat":
+                lines.append(tr("Moffat: β = {}").format(num(f.beta, 2)))
+        lines += [tr("Radio al primer sigma (61 % del pico): <b>{} px</b>").format(num(f.sigma, 2)),
+                  tr("FWHM (50 % del pico) = 2,355·σ: <b>{} px</b>").format(num(f.fwhm, 2))]
+        if f.fwhm < 3:
+            lines.append(f"<span style='color:{theme.pal['warn']}'>" + tr(
+                "Con un FWHM de menos de 3 px la estrella está submuestreada: el ancho depende del modelo (Moffat da "
+                "uno menor que la gaussiana). Integra sobre el píxel y compara modelos.") + "</span>")
         if sc > 0:
             lines.append(tr("Con {} ″/px: σ = {}″ · FWHM = <b>{}″</b>").format(num(sc, 3), num(f.sigma * sc, 2),
                                                                            num(f.fwhm * sc, 2)))
             lines.append(tr("<b>Seeing ≈ {}″</b> (si la exposición es larga y la estrella está enfocada)").format(
                 num(f.fwhm * sc, 2)))
+            z = zenith_from_header(header_dict(self.header)) if self.zen_cb.isChecked() else None
+            if z is not None:
+                lines.append(tr("En el cenit (z = {}°): <b>{}″</b>").format(
+                    num(z, 1), num(f.fwhm * sc * math.cos(math.radians(z)) ** 0.6, 2)))
         else:
             lines.append(tr("Escribe la escala de placa para tener el FWHM en segundos de arco y el seeing."))
         self.fit_lbl.setText("<br>".join(lines))
-        t = np.linspace(0, 2 * np.pi, 90)
+        self.view.set_overlays(self._ellipses([f]))
+
+    def _ellipses(self, fits, both=True):
+        t = np.linspace(0, 2 * np.pi, 60)
         ov = []
-        for k, col in ((1.0, "#33E07A"), (FWHM_HALF, "#FFD54A")):
-            ov.append(([np.column_stack([f.x0 + 0.5 + k * f.sx * np.cos(t), f.y0 + 0.5 + k * f.sy * np.sin(t)])], col, 1.6))
-        self.view.set_overlays(ov)
+        for k, col in (((1.0, "#33E07A"), (FWHM_HALF, "#FFD54A")) if both else ((FWHM_HALF, "#FFD54A"),)):
+            polys = []
+            for f in fits:
+                c, s_ = np.cos(f.theta), np.sin(f.theta)
+                u, v = k * f.sigma_a * np.cos(t), k * f.sigma_b * np.sin(t)
+                polys.append(np.column_stack([f.x0 + 0.5 + u * c - v * s_, f.y0 + 0.5 + u * s_ + v * c]))
+            ov.append((polys, col, 1.6))
+        return ov
+
+    def measure_all(self):
+        from ...core.starfit import measure_all
+
+        if self.view.data is None:
+            notify(self, "Medir todas las estrellas", "Primero abre una imagen.", "info")
+            return
+        h = header_dict(self.header)
+        sat = None
+        for k in ("SATURATE", "DATAMAX"):
+            try:
+                sat = float(h[k])
+                break
+            except (KeyError, TypeError, ValueError):
+                pass
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            t = measure_all(self.view.data, model=self.model_c.currentData(),
+                            oversample=3 if self.over_cb.isChecked() else 1, saturation=sat)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.view.set_overlays(self._ellipses(t.fits, both=False))
+        _AllStarsDialog(self, t, self.scale_s.value(), zenith_from_header(h) if self.zen_cb.isChecked() else None,
+                        self._base()).exec()
 
     def _plot(self):
         from ...charts import ChartSpec, Series, histogram_spec
@@ -505,9 +656,14 @@ class ImageViewerPage(Page):
         step = max(1, r.size // 3000)
         rr = np.linspace(0, float(r.max()) if r.size else 1, 200)
         sg = f.sigma
-        model = f.bg + f.amp * np.exp(-rr ** 2 / (2 * sg * sg))
+        if f.model_name == "moffat":
+            al = float(np.sqrt(f.sx * f.sy))
+            model = f.bg + f.amp * (1 + rr ** 2 / (al * al)) ** (-f.beta)
+        else:
+            model = f.bg + f.amp * np.exp(-rr ** 2 / (2 * sg * sg))
         ser = [Series("scatter", x=r[::step], y=v[::step], color="muted", alpha=0.5, size=2, label=tr("Píxeles")),
-               Series("line", x=rr, y=model, color="accent", width=2, label=tr("Gaussiana")),
+               Series("line", x=rr, y=model, color="accent", width=2,
+                      label=tr("Moffat") if f.model_name == "moffat" else tr("Gaussiana")),
                Series("vline", x=[sg], color="good", width=1.4, dash=True, label="σ"),
                Series("vline", x=[f.fwhm / 2], color="warn", width=1.4, dash=True, label="FWHM/2")]
         if prof.size:
@@ -568,6 +724,65 @@ METHODS = [("mediana", "Mediana (recomendado)"), ("sigma", "Media con recorte de
 KIND_ORDER = ["light", "dark", "flat", "darkflat", "bias"]
 
 
+class _AllStarsDialog:
+    """Resultados de «Medir todas las estrellas»: histograma del FWHM, promedio, desviación y CSV."""
+
+    def __init__(self, parent, table, scale: float, zenith, base: str):
+        import math
+
+        from PySide6.QtWidgets import QDialog
+
+        from ... import charts
+        from ...charts import histogram_spec
+
+        self.t, self.scale, self.zenith, self.base, self.parent = table, scale, zenith, base, parent
+        d = self.d = QDialog(parent)
+        d.setWindowTitle(tr("Todas las estrellas"))
+        d.setMinimumWidth(640)
+        lay = QVBoxLayout(d)
+        fw = table.fwhm
+        n = len(fw)
+        rej = ", ".join(tr("{} {}").format(v, tr(k)) for k, v in table.rejected.items() if v)
+        lines = [tr("<b>{} estrellas medidas</b> de {} detectadas{}.").format(
+            n, table.n_found, tr(" · descartadas: {}").format(rej) if rej else "")]
+        if n:
+            m, sd = float(np.mean(fw)), float(np.std(fw, ddof=1)) if n > 1 else float("nan")
+            lines.append(tr("FWHM promedio: <b>{} px</b> ± {} (desviación) · mediana {} px · error de la media {} px").format(
+                num(m, 2), num(sd, 2), num(float(np.median(fw)), 2), num(sd / math.sqrt(n), 2) if n > 1 else "—"))
+            if scale > 0:
+                lines.append(tr("Con {} ″/px: seeing promedio <b>{}″</b> ± {}″").format(num(scale, 4), num(m * scale, 2),
+                                                                                       num(sd * scale, 2)))
+                if zenith is not None:
+                    lines.append(tr("En el cenit (z = {}°): <b>{}″</b>").format(
+                        num(zenith, 1), num(m * scale * math.cos(math.radians(zenith)) ** 0.6, 2)))
+        lay.addWidget(label("<br>".join(lines), wrap=True, rich=True))
+        if n:
+            c = charts.ChartWidget(min_h=260)
+            c.set_spec(histogram_spec(fw * (scale if scale > 0 else 1.0), title=tr("FWHM de cada estrella"),
+                                      xlabel="FWHM (″)" if scale > 0 else "FWHM (px)", ylabel=tr("Estrellas")))
+            lay.addWidget(c)
+        lay.addLayout(hbox("stretch", button("Exportar CSV…", slot=self.export), button("Cerrar", slot=d.accept)))
+
+    def export(self):
+        folder = choose_folder(self.d, "Carpeta para la tabla de estrellas")
+        if not folder:
+            return
+        p = free_name(folder, self.base + "_estrellas.csv")
+        with open(p, "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            w.writerow(["x", "y", "pico", "fondo", "fwhm_px", "fwhm_eje1_px", "fwhm_eje2_px", "angulo_grados",
+                        "elipticidad", "beta", "fwhm_arcsec"])
+            for f in self.t.fits:
+                w.writerow([f"{f.x0 + 1:.3f}", f"{f.y0 + 1:.3f}", f"{f.amp:.2f}", f"{f.bg:.2f}", f"{f.fwhm:.4f}",
+                            f"{f.fwhm_x:.4f}", f"{f.fwhm_y:.4f}", f"{np.degrees(f.theta):.1f}", f"{f.ellipticity:.4f}",
+                            "" if f.beta != f.beta else f"{f.beta:.3f}",
+                            f"{f.fwhm * self.scale:.4f}" if self.scale > 0 else ""])
+        notify(self.d, "Tabla guardada", tr("Guardada en {}").format(p), "info")
+
+    def exec(self):
+        return self.d.exec()
+
+
 def _exp_text(e):
     if e is None:
         return "—"
@@ -590,6 +805,13 @@ def _dark_text(c) -> str:
     if c.mode == "escalado":
         return tr("dark de {} escalado ×{} con bias ({} + {})").format(_exp_text(c.exptime), num(c.scale, 3),
                                                                       len(c.paths), len(c.bias_paths))
+    if c.mode == "modelo":
+        return tr("dark de {} del modelo lineal B + I·t ({} darks de {} exposiciones)").format(
+            _exp_text(c.exptime), sum(len(v) for v in c.model.values()), len(c.model))
+    if c.mode == "corriente":
+        return tr("corriente oscura del modelo, I·t con t = {}").format(_exp_text(c.exptime))
+    if c.mode == "dark_menos_bias":
+        return tr("dark de {} menos el bias ({} + {})").format(_exp_text(c.exptime), len(c.paths), len(c.bias_paths))
     return tr("dark de {} ({})").format(_exp_text(c.exptime), len(c.paths))
 
 
@@ -662,11 +884,27 @@ class CalibrationPage(Page):
         self.method = QComboBox()
         for k, t in METHODS:
             self.method.addItem(t, k)
-        self.scale_chk = QCheckBox(tr("Escalar darks con el bias si no hay de la misma exposición"))
+        self.scale_chk = QCheckBox(tr("Si no hay darks de la misma exposición, construirlo (modelo lineal B + I·t)"))
         self.scale_chk.setChecked(True)
+        self.scale_chk.setToolTip(tr("Con darks de dos o más exposiciones (el bias cuenta como 0 s) se ajusta por píxel "
+                                     "D(t) = B + I·t: el bias B y la corriente oscura I. Con ellos se construye el dark "
+                                     "de cualquier exposición."))
+        self.calstat_chk = QCheckBox(tr("Respetar lo que la cabecera dice que ya se hizo (CALSTAT, auto-dark de TheSkyX)"))
+        self.calstat_chk.setChecked(True)
+        self.calstat_chk.setToolTip(tr("TheSkyX y MaxIm DL anotan en CALSTAT si a la imagen ya se le restó el bias (B) o el "
+                                       "dark (D), o se le aplicó el flat (F). Así no se resta el dark dos veces. Desmárcalo "
+                                       "solo si sabes que la cabecera está mal."))
+        self.hot_chk = QCheckBox(tr("Limpiar píxeles calientes"))
+        self.hot_chk.setToolTip(tr("Los píxeles con mucha corriente oscura (más de 5 ADU/s en el modelo de darks, o muy "
+                                   "altos en el dark maestro) se reemplazan por la mediana de sus vecinos."))
+        self.cr_chk = QCheckBox(tr("Quitar rayos cósmicos"))
+        self.cr_chk.setToolTip(tr("L.A.Cosmic simplificado (van Dokkum 2001): un rayo cósmico tiene bordes más afilados "
+                                  "que una estrella. Usa la ganancia EGAIN de la cabecera. Es más lento."))
+        for w in (self.scale_chk, self.calstat_chk, self.hot_chk, self.cr_chk):
+            w.toggled.connect(self._replan)
         self.method.currentIndexChanged.connect(self._replan)
-        self.scale_chk.toggled.connect(self._replan)
-        plan.add(hbox(label("Combinar con"), self.method, 12, self.scale_chk, "stretch"))
+        plan.add(hbox(label("Combinar con"), self.method, 12, self.scale_chk, "stretch"),
+                 hbox(self.calstat_chk, 12, self.hot_chk, 12, self.cr_chk, "stretch"))
         self.plan_lbl = label("Agrega imágenes para ver el plan.", wrap=True, rich=True)
         self.plan_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         plan.add(self.plan_lbl)
@@ -771,7 +1009,9 @@ class CalibrationPage(Page):
 
     # ------------------------------------------------------------ plan
     def _opts(self):
-        return cf.MatchOptions(method=self.method.currentData(), scale_darks=self.scale_chk.isChecked())
+        return cf.MatchOptions(method=self.method.currentData(), scale_darks=self.scale_chk.isChecked(),
+                               respect_calstat=self.calstat_chk.isChecked(), clean_hot=self.hot_chk.isChecked(),
+                               clean_cosmics=self.cr_chk.isChecked())
 
     def _replan(self, *_):
         if not self.frames:
@@ -788,6 +1028,13 @@ class CalibrationPage(Page):
             what = tr("se resta: {} · se divide: {}").format(
                 _dark_text(g.dark), tr("flat {} ({})").format(g.flat.filter or "", len(g.flat.paths)).replace("  ", " ")
                 if g.flat and g.flat.paths else tr("nada"))
+            if g.calstat:
+                parts = [tr(n) for c, n in (("B", "bias"), ("D", "dark"), ("F", "flat")) if c in g.calstat]
+                what = tr("ya traen restado o aplicado: {}{}").format(", ".join(parts), f" ({g.calsoft})" if g.calsoft
+                                                                       else "") + "<br>→ " + what
+            if g.flat and g.flat.paths:
+                what += "<br>→ " + tr("a los flats se les resta: {}").format(
+                    "; ".join(_dark_text(dc) for dc, _ in g.flat.darks))
             warn = "".join(f"<br><span style='color:{pal['warn']}'>⚠ {tr(w).format(*[_arg(x) for x in a])}</span>"
                            for w, a in g.warnings)
             lines.append(f"{head}<br>→ {what}{warn}")

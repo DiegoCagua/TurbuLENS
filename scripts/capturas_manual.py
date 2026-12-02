@@ -362,9 +362,14 @@ def main():
     cal._add([night])
     cal.out_dir = os.path.join(tmp, "calibracion")
     cal.out_lbl.setText("Carpeta de salida: " + cal.out_dir)
+    size0 = w.size()
+    w.resize(size0.width(), 1180)  # el plan y las opciones nuevas no caben en 900 px de alto
+    pump(app, 10)
     shot("calibracion_plan")
     marks("calibracion_plan", w, [(1, "Agregar carpeta"), (2, cal.table, "in"), (3, cal.kind_c), (4, cal.method),
                                   (5, cal.scale_chk), (6, cal.plan_lbl), (7, cal.run_b)])
+    w.resize(size0)
+    pump(app, 10)
     cal.run()
     t0 = time.time()
     while cal.thread is not None and time.time() - t0 < 120:
@@ -384,9 +389,13 @@ def main():
     g.t1.setTime(QTime(23, 0))
     g.step.setCurrentIndex(2)
     g.seeing_cb.setChecked(True)
+    w.resize(size0.width(), 1240)
+    pump(app, 10)
     shot("satelite")
     marks("satelite", w, [(1, g.date, "l"), (2, g.t0, "l"), (3, g.step, "l"), (4, g.lat, "l"), (5, g.half, "l"),
                           (6, g.seeing_cb), (7, g.lam, "l"), (8, g.crit, "l"), (9, g.mode, "l"), (10, g.run_b)])
+    w.resize(size0)
+    pump(app, 10)
     g.show_instants(fake_night())
     g.stable.selectRow(3)
     pump(app)

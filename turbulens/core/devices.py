@@ -73,6 +73,9 @@ TELESCOPES = [
               "QHY174M-GPS. Comprueba la focal en la etiqueta del tubo: con un reductor f/6,3 es de unos 1600 mm."),
     Telescope("cge11", "Celestron CGE Pro 1100 (11″)", 279.4, 2800.0,
               "Schmidt-Cassegrain de 11 pulgadas, f/10. En el OAN se usa con la SBIG ST-2000XM."),
+    Telescope("cge11r", "Celestron CGE Pro 1100 + reductor f/6,3", 279.4, 1801.0,
+              "Con el reductor f/6,3 del OAN. Focal efectiva medida con astrometría de 13 estrellas (Tycho-2/Gaia): "
+              "1,6945″/px con la SBIG ST-2000XM en binning 2 × 2, es decir 1801 mm (f/6,4)."),
 ]
 
 CAMERAS = [

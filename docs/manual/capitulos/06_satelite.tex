@@ -57,17 +57,34 @@ la opción esté activa; puedes agregar otros.
 
 \begin{itemize}
 \item \textbf{Longitud de onda} $\lambda$ (500~nm por defecto, como en el artículo del método).
-\item \textbf{Espesor de la capa} $z$, en km (4~km: la capa de 4 a 8~km que mide el método).
-\item \textbf{Promedio en}: el cuadro alrededor del sitio en que se promedian las temperaturas. 1°~×~1° (unos 111~km) es
-el del artículo; también puedes usar 3~×~3 píxeles o solo el píxel del sitio.
+\item \textbf{Espesor de la capa} $z$.
+\item \textbf{Promedio en}: el cuadro alrededor del sitio en que se promedian las temperaturas. Por defecto, \emph{solo el
+píxel del sitio} (unos 2~km); también 3~×~3 píxeles o 1°~×~1° (unos 111~km, el del artículo). Un cuadro grande suaviza
+$F$: las desviaciones caen de unos 0,2~K a 0,03~K y el seeing sale mucho más bajo; además, alrededor de Bogotá mezcla
+cordillera y llanos.
+\item \textbf{Constante} $\Lambda_0$. El artículo usa $\Lambda_0 = 10^{-12}$ con $z = 4$~km, calibrado con GOES-12 en
+Paranal y La Palma; en Bogotá, con GOES-19, da seeing imposibles (0,1--0,7″). Por defecto se usa la calibración del
+curso contra el DIMM de Bogotá, $\Lambda_0 = 6{,}4\times10^{-12}$ con $z = 1$. Con \boton{Calibrar con un DIMM…}
+escribes la mediana del seeing que midió el DIMM esa noche y TurbuLENS ajusta $\Lambda_0$ para que la mediana del
+satélite coincida (el seeing va como $\Lambda_0^{3/5}$).
+\item \textbf{Nubes}: si $T_{13}$ en el sitio cae más de 5~K por debajo de la hora más despejada de la serie, ese
+instante se marca \emph{nublado}: las variaciones de $F$ vienen de las nubes, no de la turbulencia, y no se calcula su
+seeing ni entra en la tendencia.
 \item \textbf{Criterio del Sol}: \emph{Solo de noche} (Sol a más de 18° bajo el horizonte, el recomendado),
 \emph{Noche y crepúsculo} (Sol bajo el horizonte) o \emph{Todas las horas}. Las horas que no cumplen el criterio se leen
 y se muestran, pero no entran en la tendencia ni en el seeing.
 \end{itemize}
 Al lado del criterio se ve el ángulo cenital del satélite desde tu sitio, $\theta$, y el factor
-$\Lambda(\theta) = 10^{-12}/\cos\theta$. Desde Bogotá, $\theta = 5{,}62°$.
+$\Lambda(\theta) = \Lambda_0/\cos\theta$. Desde Bogotá, $\theta = 5{,}62°$. Si la serie usada dura menos de 2--3~horas,
+el resultado lo avisa: con pocas horas la recta de tendencia absorbe parte de la variación (lo mejor es de 18:30 a
+22:30 o más).
 
 \subsection{Cómo se leen los archivos}
+
+La hora de cada imagen se lee del propio archivo (\codigo{time\_coverage\_start}); si no está, del nombre, que puede
+traer el «(1)» que agrega el navegador al descargar dos veces. Si un archivo no se puede ubicar en el tiempo, no se usa y
+el resultado lo dice.
+
 
 Cada imagen de disco completo pesa unos 25~MB por canal. Una noche de seis horas con tres canales serían 450~MB. Por eso
 la opción predeterminada es \textbf{Leer solo la zona}: TurbuLENS pide al servidor únicamente los pedazos del archivo que

@@ -1,15 +1,41 @@
-## TurbuLENS 1.6.1
+## TurbuLENS 1.6.2
 
 Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: no hay que instalar nada más. Funciona en **español, inglés y portugués**.
 
 | Sistema | Archivo | Se abre con |
 |---|---|---|
-| Windows 10/11 (64 bits) | `TurbuLENS-v1.6.1-Windows-x64.zip` | `TurbuLENS.exe` |
-| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.6.1-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
-| Mac con Intel | `TurbuLENS-v1.6.1-macOS-Intel.zip` | `TurbuLENS.app` |
-| Linux (64 bits) | `TurbuLENS-v1.6.1-Linux-x64.tar.gz` | `TurbuLENS` |
+| Windows 10/11 (64 bits) | `TurbuLENS-v1.6.2-Windows-x64.zip` | `TurbuLENS.exe` |
+| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.6.2-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
+| Mac con Intel | `TurbuLENS-v1.6.2-macOS-Intel.zip` | `TurbuLENS.app` |
+| Linux (64 bits) | `TurbuLENS-v1.6.2-Linux-x64.tar.gz` | `TurbuLENS` |
 
 ### En esta versión
+Revisión con los datos reales del Taller 3 (imágenes de Altair con el CGE Pro 1100 y la ST-2000XM, darks, flats y GOES-19).
+
+**Calibración de imágenes**
+- Respeta `CALSTAT` y el «Auto-Dark Subtraction» de TheSkyX: a una imagen con el dark ya restado no se le resta otro (antes el fondo quedaba negativo). Una casilla permite ignorar la cabecera.
+- Suma el `PEDESTAL` de la cabecera al leer.
+- Con darks de dos o más exposiciones (el bias cuenta como 0 s) ajusta por píxel el modelo lineal D(t) = B + I·t y construye el dark de cualquier exposición; guarda `bias_del_modelo` y `corriente_oscura`.
+- Conserva todos los avisos (también el de temperatura), muestra con qué dark se corrigen los flats y avisa si la carpeta o el nombre sugieren un filtro distinto al de la cabecera.
+- Opcional: limpiar píxeles calientes (del modelo de darks) y quitar rayos cósmicos (L.A.Cosmic simplificado, con la ganancia `EGAIN`).
+
+**Visor y estrellas**
+- Modelos gaussiana, gaussiana girada y Moffat; el modelo se integra sobre el píxel y avisa si el FWHM es menor que 3 px.
+- Corrección al cenit con `CENTALT` o `AIRMASS`.
+- Escala de placa desde la cabecera (`XPIXSZ`/`FOCALLEN`) o medida con dos estrellas de separación conocida.
+- **Medir todas las estrellas**: descarta saturadas, vecinas y halos, y da el FWHM promedio, su desviación, el histograma y la tabla en CSV.
+
+**Dispositivos**
+- Campos de reductor o Barlow y de binning; nuevo «Celestron CGE Pro 1100 + reductor f/6,3» con la focal medida por astrometría (1801 mm).
+
+**Satélite**
+- Λ₀ es un parámetro: por defecto la calibración de Bogotá (6,4 × 10⁻¹², z = 1) y un botón para calibrarlo con el seeing del DIMM.
+- «Solo el píxel del sitio» usa de verdad un píxel (antes promediaba 3 × 3) y es el cuadro por defecto.
+- Acepta archivos con « (1)» en el nombre y lee la hora del propio NetCDF; avisa si un archivo no se puede ubicar en el tiempo.
+- Marca los instantes nublados (T13 varios kelvin por debajo de la hora más despejada) y no calcula su seeing.
+- Avisa cuando la serie usada dura menos de 2–3 horas.
+
+Lo que trajo la 1.6.1:
 - **Seeing corregido por el tiempo de exposición.** Cada cuadro de un video de cámara de fotos o celular dura 1/30 o 1/60 s, y en ese tiempo el viento promedia parte del movimiento de los puntos: el seeing medido sale más bajo que el real. TurbuLENS compara el seeing de los cuadros sueltos con el de parejas de cuadros seguidos y extrapola a exposición cero con la fórmula de Tokovinin (2002), ε₀ = ε₁^1,75 · ε₂^−0,75. El valor sale en Resultados (*Corregido por exposición*, con la correlación r₁ entre cuadros), en las exportaciones, en el historial y en el informe.
 - **Dispositivos** ya no tiene la fila de montajes: telescopio, cámara y máscara se eligen por separado.
 - El **ancho del video** se explica en la ventana, la calculadora y la ayuda: son los píxeles a lo ancho, el primer número de la resolución (en 1920 × 1080 es 1920).
@@ -60,4 +86,4 @@ Lo que trajo la 1.5 (en la 1.5.1 se sumó **José Alejandro López Hernández** 
 
 La primera vez, Windows puede mostrar «Windows protegió su PC»: pulsa *Más información → Ejecutar de todas formas*. En Mac, abre la app con clic derecho → *Abrir*.
 
-Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.1) [Software]. https://github.com/DiegoCagua/TurbuLENS
+Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.2) [Software]. https://github.com/DiegoCagua/TurbuLENS

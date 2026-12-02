@@ -74,13 +74,13 @@ def test_plan_matches_exposure_filter_and_scales_darks(tmp_path):
     assert plan.counts == {"light": 5, "dark": 10, "flat": 10, "darkflat": 0, "bias": 5}
     g = {(p.exptime, p.filter): p for p in plan.groups}
     assert g[(30.0, "R")].dark.mode == "igual" and len(g[(30.0, "R")].dark.paths) == 5
-    # 60 s: no hay darks de 60 s → se escala el de 120 s (más largo) con el bias
+    # 60 s: no hay darks de 60 s → modelo lineal B + I·t con los darks de 30 y 120 s y el bias (0 s)
     d60 = g[(60.0, "R")].dark
-    assert d60.mode == "escalado" and d60.exptime == 120.0 and d60.scale == pytest.approx(0.5)
+    assert d60.mode == "modelo" and d60.exptime == 60.0 and sorted(d60.model) == [0.0, 30.0, 120.0]
     assert all("flat_R" in os.path.basename(p) for p in g[(30.0, "R")].flat.paths)
     assert all("flat_V" in os.path.basename(p) for p in g[(30.0, "V")].flat.paths)
     # flats de 0,5 s: sin darks de 0,5 s → solo el bias
-    assert g[(30.0, "R")].flat.darks[0][0].mode in ("bias", "escalado")
+    assert g[(30.0, "R")].flat.darks[0][0].mode in ("bias", "escalado", "modelo")
     odd = [p for p in plan.groups if p.size == (8, 8)][0]
     assert not odd.dark.any and odd.warnings
 
@@ -91,6 +91,8 @@ def test_calibration_removes_dark_hot_pixel_and_vignetting(tmp_path):
     frames = cf.scan([str(tmp_path / "noche")])
     res = cf.Calibrator(str(tmp_path / "salida")).run(cf.build_plan(frames), frames)
     assert len(res.outputs) == 5 and any("maestro_dark_120s" in k for k in res.masters)
+    assert any(k.startswith("corriente_oscura") for k in res.masters) and any(k.startswith("bias_del_modelo")
+                                                                             for k in res.masters)
     for (t, f), p in lights.items():
         out = read_stack([q for q in res.outputs if os.path.basename(p)[:-5] in q][0])
         expected = sky * t / 30
@@ -158,3 +160,51 @@ def test_flat_diagnostics_warn_about_saturated_flats(tmp_path):
     texts = [t for t, _ in res.notes]
     assert any("saturados" in t for t in texts)
     assert res.pairs and os.path.exists(res.pairs[0][2])
+
+
+def test_diagnosis_theskyx_autodark_pedestal_model_and_cleaning(tmp_path):
+    """Imágenes con auto-dark de TheSkyX (CALSTAT 'BD' y PEDESTAL), darks de varias exposiciones sin bias, píxeles
+    calientes, un rayo cósmico y flats en una carpeta «R» que dicen Clear."""
+    rng = np.random.default_rng(5)
+    H, W = 50, 64
+    B = 741 + rng.normal(0, 3, (H, W))
+    cur = np.full((H, W), 0.13)
+    cur[10, 10], cur[30, 40] = 40, 25
+
+    def dark(t):
+        return (B + cur * t + rng.normal(0, 1, (H, W))).astype(np.float32)
+
+    for d in ("darks", "luces", "R"):
+        (tmp_path / d).mkdir()
+    for t in (1, 5, 10):
+        for k in range(3):
+            write_fits(str(tmp_path / "darks" / f"d{t}_{k}.fits"), dark(t),
+                       {"IMAGETYP": "Dark Frame", "EXPTIME": float(t), "CCD-TEMP": -0.5})
+    vign = (1 + 0.1 * np.linspace(-1, 1, W))[None, :] * np.ones((H, 1))
+    for k in range(3):
+        write_fits(str(tmp_path / "R" / f"f{k}.fits"), (dark(0.05) + 20000 * vign).astype(np.float32),
+                   {"IMAGETYP": "Flat Field", "EXPTIME": 0.05, "FILTER": "Clear"})
+    sky = 500 * vign
+    raw = dark(7) + sky
+    raw[40, 20] += 5000
+    write_fits(str(tmp_path / "luces" / "c7.fits"), raw.astype(np.float32),
+               {"IMAGETYP": "Light Frame", "EXPTIME": 7.0, "FILTER": "Clear", "CCD-TEMP": 8.4, "EGAIN": 1.28})
+    write_fits(str(tmp_path / "luces" / "c4.fits"), (sky + 100 + rng.normal(0, 1, (H, W))).astype(np.float32),
+               {"IMAGETYP": "Light Frame", "EXPTIME": 4.0, "FILTER": "Clear", "CALSTAT": "BD", "PEDESTAL": -100,
+                "HISTORY": "Auto-Dark Subtraction"})
+    frames = cf.scan([str(tmp_path)])
+    c4 = [f for f in frames if f.name == "c4.fits"][0]
+    assert c4.pre_dark and c4.pedestal == -100 and c4.calsoft == "TheSkyX"
+    plan = cf.build_plan(frames, cf.MatchOptions(clean_hot=True, clean_cosmics=True))
+    g = {p.lights[0].name: p for p in plan.groups}
+    assert g["c4.fits"].dark.mode == "ninguno" and g["c7.fits"].dark.mode == "modelo"
+    texts = " ".join(w for w, _ in g["c7.fits"].warnings)
+    assert "otra temperatura" in texts and "filtro" in texts  # se conservan los dos avisos
+    res = cf.Calibrator(str(tmp_path / "out"), plan.options).run(plan, frames)
+    for name in ("c4", "c7"):
+        out = read_stack([q for q in res.outputs if os.path.basename(q).startswith(name)][0])
+        assert np.median(out) == pytest.approx(500, abs=3)  # sin dark doble y con el PEDESTAL
+        assert abs(out[10, 10] - out[11, 11]) < 20 and abs(out[40, 20] - out[41, 21]) < 20  # caliente y rayo cósmico
+    # el modelo con 2 o más exposiciones reproduce el bias y la corriente oscura
+    Bm, Im = cf.fit_dark_model({1.0: dark(1), 5.0: dark(5), 10.0: dark(10)})
+    assert float(np.median(Bm)) == pytest.approx(741, abs=1) and float(np.median(Im)) == pytest.approx(0.13, abs=0.02)

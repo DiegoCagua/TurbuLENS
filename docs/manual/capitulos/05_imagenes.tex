@@ -76,6 +76,37 @@ misma noche, son una buena comprobación.
 Si la región es muy pequeña, si solo tiene fondo o si la estrella es más grande que la región, el ajuste no se hace y el
 mensaje dice qué cambiar.
 
+\subsection{Modelo, píxel y cenit}
+
+\begin{itemize}
+\item \campo{Modelo}: la \emph{gaussiana} alineada con los ejes, la \emph{gaussiana girada} (sus ejes pueden tener
+cualquier ángulo) o el perfil de \emph{Moffat}, $I = B + A\,[1 + (u/\alpha_a)^2 + (v/\alpha_b)^2]^{-\beta}$, cuyas alas
+anchas se parecen más a las de una estrella real; su FWHM es $2\alpha\sqrt{2^{1/\beta}-1}$. Con estrellas pequeñas,
+Moffat da un FWHM alrededor de un 10\,\% menor que la gaussiana.
+\item \campo{Integrar sobre el píxel}: el modelo se promedia dentro de cada píxel en lugar de evaluarse en su centro. Con
+estrellas de 2 a 3~px de FWHM, evaluarlo en el centro las hace parecer un 4\,\% más anchas. Si el FWHM queda por debajo
+de 3~px, el resultado lo avisa: la estrella está submuestreada y conviene comparar modelos.
+\item \campo{Llevar al cenit}: si la cabecera trae la altura (\codigo{CENTALT}) o la masa de aire (\codigo{AIRMASS}), el
+seeing se corrige al cenit con $\varepsilon_0 = \varepsilon\,(\cos z)^{3/5}$.
+\end{itemize}
+
+\subsection{La escala de placa de la imagen}
+
+Además de escribirla o traerla de \menu{Parámetros}, la escala se puede sacar de la cabecera con \boton{De la cabecera}
+($206{,}265 \times$ \codigo{XPIXSZ} / \codigo{FOCALLEN}; \codigo{XPIXSZ} ya incluye el binning) o medir en el cielo: mide
+una estrella, pulsa \boton{Guardar como estrella 1}, mide otra y pulsa \boton{Escala con dos estrellas…}; TurbuLENS pide
+su separación en segundos de arco (de Gaia o Tycho-2) y la divide por la distancia en píxeles. Es la forma más segura
+cuando hay un reductor: con el del CGE Pro 1100 del OAN la astrometría dio 1,6945″/px (1801~mm), no los 2800~mm
+nominales.
+
+\subsection{Medir todas las estrellas}
+
+\boton{Medir todas las estrellas} detecta los picos de la imagen y descarta las estrellas saturadas (por el nivel
+\codigo{SATURATE} de la cabecera o por su pico plano), las que tienen otra estrella cerca, las que caen en el halo de una
+mucho más brillante y las del borde. Ajusta cada una con el modelo elegido y muestra cuántas midió, el FWHM promedio con
+su desviación y el error de la media, el seeing (y en el cenit, si se puede) y el histograma del FWHM. Las elipses de todas
+quedan dibujadas en la imagen, y \boton{Exportar CSV…} guarda la tabla de estrellas.
+
 % ------------------------------------------------------------------------------------------------ calibración
 \section{Darks y flats}\label{sec:calibracion_app}
 
@@ -110,12 +141,27 @@ Si alguna quedó mal clasificada, selecciónala y cámbiala con \campo{márcala 
 
 El plan agrupa las luces por exposición, filtro, ganancia y tamaño, y dice para cada grupo:
 \begin{itemize}
-\item \textbf{qué se resta}: el dark de la misma exposición; si no lo hay, un dark de otra exposición escalado con el
-bias (sección~\ref{sec:dark_escalado}); si tampoco, solo el bias; o nada;
-\item \textbf{qué se divide}: el flat del mismo filtro, al que antes se le restó su propio dark o el bias.
+\item \textbf{qué se resta}: el dark de la misma exposición; si no lo hay pero hay darks de dos o más exposiciones (el
+bias cuenta como 0~s), el dark construido con el \textbf{modelo lineal} $D(t) = B + I\,t$, que se ajusta píxel a píxel
+y da el bias $B$ y la corriente oscura $I$ (se guardan como \ruta{bias\_del\_modelo} y \ruta{corriente\_oscura}); si
+tampoco, solo el bias; o nada;
+\item \textbf{qué se divide}: el flat del mismo filtro, al que antes se le restó su propio dark (el plan dice cuál).
 \end{itemize}
-Los avisos salen en amarillo: darks a otra temperatura, luces sin exposición en la cabecera, falta de bias para
-escalar\ldots{} En la captura, las luces de 60~s no tienen darks de 60~s y el plan escala el de 120~s por 0,5.
+
+\textbf{Lo que la imagen ya trae.} TheSkyX y MaxIm DL anotan en \codigo{CALSTAT} si ya restaron el bias (\codigo{B}) o
+el dark (\codigo{D}), o aplicaron el flat (\codigo{F}); TheSkyX además escribe «Auto-Dark Subtraction» en
+\codigo{HISTORY}. TurbuLENS no repite lo que ya se hizo: a una luz con auto-dark no le resta otro dark (si se lo
+restara, el fondo quedaría negativo y los píxeles calientes dejarían huecos). Si la cabecera trae \codigo{PEDESTAL}, se
+suma al leer. La casilla \campo{Respetar lo que la cabecera dice que ya se hizo} permite ignorar la cabecera si sabes
+que está mal.
+
+\textbf{Limpieza.} \campo{Limpiar píxeles calientes} reemplaza por la mediana de sus vecinos los píxeles con más de
+5~ADU/s de corriente oscura (o muy altos en el dark maestro). \campo{Quitar rayos cósmicos} aplica L.A.Cosmic
+simplificado (van Dokkum 2001) con la ganancia \codigo{EGAIN} de la cabecera: un rayo cósmico tiene bordes más
+afilados que una estrella, que llega borrosa por la atmósfera.
+Los avisos salen en amarillo, todos juntos: darks a otra temperatura, luces sin exposición en la cabecera, flats en una
+carpeta o con un nombre de otro filtro que el de su cabecera\ldots{} En la captura, las luces de 60~s no tienen darks de
+60~s y el plan construye el de 60~s con el modelo lineal.
 
 \subsection{3. Calibrar}
 

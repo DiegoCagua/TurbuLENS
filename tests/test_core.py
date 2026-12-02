@@ -327,3 +327,33 @@ def test_exposure_correction_raises_seeing_only_for_fast_motion():
                                   np.convolve(rng.normal(0, 3.5, n), k, "same")), p)
     assert slow.corr_lag1 > 0.9
     assert slow.eps_exp == pytest.approx(slow.eps, rel=0.05)
+
+
+
+def test_star_models_pixel_integration_and_measure_all():
+    """Integrar sobre el píxel quita el 4 % de más en estrellas de 2 px; Moffat recupera su FWHM; medir todas."""
+    from turbulens.core.starfit import fit_star, measure_all
+
+    def star(x0, y0, fw, A=1000.0, n=31):
+        o = (np.arange(10) + 0.5) / 10 - 0.5
+        yy, xx = np.mgrid[0:n, 0:n]
+        s = fw / 2.3548
+        out = np.zeros((n, n))
+        for dx in o:
+            for dy in o:
+                out += A * np.exp(-((xx + dx - x0) ** 2 + (yy + dy - y0) ** 2) / (2 * s * s))
+        return out / 100 + 50
+
+    img = star(15.3, 14.8, 2.2)
+    assert fit_star(img).fwhm > 2.25  # evaluada en el centro del píxel sale más ancha
+    assert fit_star(img, oversample=3).fwhm == pytest.approx(2.2, rel=0.01)
+    assert fit_star(img, model="gauss_rot", oversample=3).fwhm == pytest.approx(2.2, rel=0.01)
+    rng = np.random.default_rng(0)
+    big = rng.normal(100, 3, (160, 220))
+    for x, y in ((30, 40), (100, 40), (200, 30), (40, 125)):
+        big[y - 15:y + 16, x - 15:x + 16] += star(15, 15, 2.6, 800) - 50
+    big[100 - 15:100 + 16, 150 - 15:150 + 16] += star(15, 15, 2.6, 90000) - 50
+    big = np.minimum(big, 30000)
+    t = measure_all(big)  # sin nivel: la saturada se reconoce por su pico plano
+    assert len(t.fits) == 4 and t.rejected["saturada"] >= 1
+    assert float(np.mean(t.fwhm)) == pytest.approx(2.6, rel=0.03)

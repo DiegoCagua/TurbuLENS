@@ -9,10 +9,13 @@ tamaño de la imagen; el flat depende del filtro, el binning y el tamaño. Este 
    (:func:`read_info`) y la clasifica como luz, dark, flat, dark de flat o bias: primero por la cabecera
    (``IMAGETYP`` y similares), luego por el nombre del archivo y de la carpeta.
 2. Arma un **plan** (:func:`build_plan`): agrupa las luces que comparten características y elige para cada
-   grupo sus darks y flats. Si no hay darks de la misma exposición pero sí bias, escala el dark:
-   ``(dark − bias) · t_luz / t_dark + bias``.
-3. Ejecuta el plan (:class:`Calibrator`): crea los maestros una sola vez, los guarda en FITS y escribe cada
-   luz calibrada como ``(luz − dark) / flat``.
+   grupo sus darks y flats. Si no hay darks de la misma exposición pero sí de dos o más exposiciones (el bias cuenta
+   como exposición 0), ajusta por píxel el **modelo lineal** ``D(t) = B + I·t`` (bias y corriente oscura) y con él
+   construye el dark de cualquier exposición.
+3. Respeta lo que la cabecera dice que ya se hizo: ``CALSTAT`` (``B`` bias, ``D`` dark, ``F`` flat) y el
+   ``HISTORY`` de TheSkyX («Auto-Dark Subtraction»), para no restar el dark dos veces; y suma ``PEDESTAL`` al leer.
+4. Ejecuta el plan (:class:`Calibrator`): crea los maestros una sola vez, los guarda en FITS y escribe cada
+   luz calibrada como ``(luz − dark) / flat``. Opcionalmente limpia los píxeles calientes y los rayos cósmicos.
 
 Las series grandes se combinan por franjas con un archivo temporal, para no llenar la memoria.
 """
@@ -43,7 +46,11 @@ _TEMP_KEYS = ("CCD-TEMP", "CCDTEMP", "SENSTEMP", "TEMPERAT", "DET-TEMP")
 _FILTER_KEYS = ("FILTER", "FILTER1", "FILTNAME")
 _CAMERA_KEYS = ("INSTRUME", "CAMERA", "DETECTOR")
 COPY_KEYS = ("OBJECT", "EXPTIME", "GAIN", "OFFSET", "CCD-TEMP", "XBINNING", "YBINNING", "FILTER", "DATE-OBS", "INSTRUME",
-             "TELESCOP", "OBSERVER", "FOCALLEN", "XPIXSZ", "YPIXSZ", "RA", "DEC", "AIRMASS")
+             "TELESCOP", "OBSERVER", "FOCALLEN", "XPIXSZ", "YPIXSZ", "RA", "DEC", "AIRMASS", "CENTALT", "CENTAZ",
+             "EGAIN", "OBJCTRA", "OBJCTDEC", "SITELAT", "SITELONG")
+# Nombres de filtro que se reconocen en carpetas y archivos (para avisar si no coinciden con la cabecera)
+FILTER_WORDS = {"u", "b", "v", "r", "i", "g", "z", "l", "clear", "lum", "luminance", "red", "green", "blue", "ha", "halpha",
+                "oiii", "sii", "hbeta"}
 
 
 @dataclass
@@ -63,11 +70,28 @@ class FrameInfo:
     camera: str = ""
     type_text: str = ""  # el texto de la cabecera que dio el tipo
     error: str = ""
+    calstat: str = ""  # lo que ya se le hizo: B (bias), D (dark), F (flat)
+    calsoft: str = ""  # el programa que lo hizo, si se sabe
+    pedestal: float = 0.0  # PEDESTAL: valor real = dato + PEDESTAL
+    egain: Optional[float] = None  # e⁻/ADU
+    name_filter: str = ""  # filtro que sugieren la carpeta o el nombre del archivo
     header: dict = field(default_factory=dict)  # tarjetas que se copian a la imagen calibrada
 
     @property
     def name(self) -> str:
         return os.path.basename(self.path)
+
+    @property
+    def pre_dark(self) -> bool:
+        return "D" in self.calstat
+
+    @property
+    def pre_bias(self) -> bool:
+        return "B" in self.calstat or "D" in self.calstat  # el dark ya incluye el bias
+
+    @property
+    def pre_flat(self) -> bool:
+        return "F" in self.calstat
 
     @property
     def folder(self) -> str:
@@ -169,6 +193,21 @@ def _info_from_fits(info: FrameInfo, hdr: dict) -> None:
         if k:
             info.kind, info.kind_source = k, "cabecera"
     info.header = {k: hdr[k] for k in COPY_KEYS if k in hdr and isinstance(hdr[k], (int, float, str, bool))}
+    # Lo que ya se le hizo a la imagen (TheSkyX, MaxIm DL: CALSTAT; TheSkyX además lo anota en HISTORY)
+    cs = str(hdr.get("CALSTAT", "") or "").upper()
+    info.calstat = "".join(c for c in "BDF" if c in cs)
+    hist = str(hdr.get("HISTORY", "") or "").lower()
+    if "dark subtraction" in hist or "dark subtracted" in hist:
+        info.calstat += "" if "D" in info.calstat else "D"
+        info.calsoft = "TheSkyX" if "auto-dark" in hist else info.calsoft
+    if "flat field" in hist or "flat-field" in hist:
+        info.calstat += "" if "F" in info.calstat else "F"
+    if info.calstat and not info.calsoft:
+        sw = str(hdr.get("SWCREATE", "") or hdr.get("SOFTWARE", "") or "").strip()
+        info.calsoft = sw.split(" ")[0][:24] if sw else ""
+    ped = _num(hdr.get("PEDESTAL"))
+    info.pedestal = float(ped) if ped is not None else 0.0
+    info.egain = _num(hdr.get("EGAIN"))
 
 
 def _info_from_pillow(info: FrameInfo) -> None:
@@ -239,7 +278,18 @@ def read_info(path: str) -> FrameInfo:
         e = _exposure_from_name(os.path.splitext(info.name)[0])
         if e is not None:
             info.exptime = e
+    info.name_filter = filter_from_names(info.path)
     return info
+
+
+def filter_from_names(path: str) -> str:
+    """Filtro que sugieren la carpeta (``R/``, ``Flats_V``) o el nombre del archivo (``flat_B_001``)."""
+    folder = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    cands = [folder] + re.split(r"[^A-Za-z0-9]+", folder) + re.split(r"[^A-Za-z0-9]+", os.path.splitext(os.path.basename(path))[0])
+    for t in cands:
+        if t and t.lower() in FILTER_WORDS:
+            return t
+    return ""
 
 
 def scan(paths: Iterable[str], progress: Optional[Callable[[int, int], None]] = None) -> list[FrameInfo]:
@@ -269,13 +319,17 @@ def scan(paths: Iterable[str], progress: Optional[Callable[[int, int], None]] = 
 class MatchOptions:
     exp_tol: float = 0.02  # tolerancia relativa del tiempo de exposición
     temp_tol: float = 5.0  # °C
-    scale_darks: bool = True
+    scale_darks: bool = True  # escalar con el bias o con el modelo lineal si no hay darks de la misma exposición
     method: str = "mediana"
+    respect_calstat: bool = True  # no repetir lo que la cabecera dice que ya se hizo (CALSTAT / HISTORY)
+    clean_hot: bool = False  # reemplazar los píxeles calientes por la mediana de sus vecinos
+    clean_cosmics: bool = False  # quitar rayos cósmicos (L.A.Cosmic simplificado)
+    hot_limit: float = 5.0  # ADU/s de corriente oscura (o σ del dark) para marcar un píxel caliente
 
 
 @dataclass
 class DarkChoice:
-    """Qué se resta. ``mode``: igual, escalado, bias, sin_escalar o ninguno."""
+    """Qué se resta. ``mode``: igual, escalado, modelo, bias, sin_escalar, corriente (solo I·t) o ninguno."""
 
     mode: str = "ninguno"
     paths: list = field(default_factory=list)
@@ -284,6 +338,8 @@ class DarkChoice:
     bias_paths: list = field(default_factory=list)
     warning: str = ""
     warning_args: tuple = ()
+    notes: list = field(default_factory=list)  # otros avisos [(plantilla, args)], p. ej. la temperatura
+    model: dict = field(default_factory=dict)  # modelo lineal: {exposición: [rutas]} (0 = bias)
 
     @property
     def any(self) -> bool:
@@ -297,6 +353,7 @@ class FlatChoice:
     darks: list = field(default_factory=list)  # [(DarkChoice, [rutas de flats])] por exposición del flat
     warning: str = ""
     warning_args: tuple = ()
+    notes: list = field(default_factory=list)
 
 
 @dataclass
@@ -311,6 +368,9 @@ class GroupPlan:
     dark: DarkChoice
     flat: Optional[FlatChoice]
     warnings: list = field(default_factory=list)  # [(plantilla, args)]
+    calstat: str = ""  # lo que las luces ya traen hecho (B, D, F)
+    calsoft: str = ""
+    hot_from: Optional[DarkChoice] = None  # de dónde sale la máscara de píxeles calientes
 
 
 @dataclass
@@ -371,21 +431,36 @@ def choose_dark(exptime, gain, temp, size, binning, darks: list, biases: list, o
         same = [d for d in cands if _exp_match(d.exptime, exptime, opts.exp_tol)]
         if same:
             return DarkChoice("igual", [d.path for d in same], exptime, 1.0, bias, warn, wargs)
+    notes = [(warn, wargs)] if warn else []
     # Sin darks de la misma exposición
     pool = [d for d in (preferred or []) + darks if _compatible(d, size, binning, gain)]
+    if temp is not None and any(d.temp is not None for d in pool):
+        near = [d for d in pool if d.temp is None or abs(d.temp - temp) <= opts.temp_tol]
+        if near:
+            pool = near
+        elif not notes:
+            dt_ = min(abs(d.temp - temp) for d in pool if d.temp is not None)
+            notes = [("los darks están a otra temperatura (diferencia de {} °C)", (round(dt_, 1),))]
     with_exp = [d for d in pool if d.exptime is not None and d.exptime > 0]
     if exptime is not None and with_exp:
+        exps = sorted({round(d.exptime, 4) for d in with_exp})
+        points = len(exps) + (1 if bias else 0)  # el bias es la exposición 0
+        if opts.scale_darks and points >= 2:
+            model = {e: [d.path for d in with_exp if round(d.exptime, 4) == e] for e in exps}
+            if bias:
+                model[0.0] = list(bias)
+            c = DarkChoice("modelo", [p for e in exps for p in model[e]], exptime, 1.0, bias,
+                           "no hay darks de {} s: se construye con el modelo lineal D(t) = B + I·t ajustado a los darks "
+                           "de {} s", (exptime, ", ".join(f"{e:g}" for e in sorted(model))), notes, model)
+            return c
         longer = sorted({round(d.exptime, 4) for d in with_exp if d.exptime >= exptime})
         shorter = sorted({round(d.exptime, 4) for d in with_exp if d.exptime < exptime})
         e = longer[0] if longer else shorter[-1]  # mejor uno más largo: al escalar hacia abajo el ruido no crece
         chosen = [d.path for d in with_exp if round(d.exptime, 4) == e]
-        if opts.scale_darks and bias:
-            return DarkChoice("escalado", chosen, e, exptime / e, bias,
-                              "no hay darks de {} s: se escala el de {} s con el bias", (exptime, e))
         if bias:
-            return DarkChoice("bias", [], None, 1.0, bias, "no hay darks de {} s: solo se resta el bias", (exptime,))
+            return DarkChoice("bias", [], None, 1.0, bias, "no hay darks de {} s: solo se resta el bias", (exptime,), notes)
         return DarkChoice("sin_escalar", chosen, e, 1.0, [],
-                          "no hay darks de {} s ni bias para escalar: se usa el de {} s sin escalar", (exptime, e))
+                          "no hay darks de {} s ni bias para escalar: se usa el de {} s sin escalar", (exptime, e), notes)
     if exptime is None and with_exp:
         if bias:
             return DarkChoice("bias", [], None, 1.0, bias,
@@ -423,6 +498,11 @@ def choose_flat(filt: str, size, binning, flats: list, darkflats: list, darks: l
         if len(names) > 1:
             return FlatChoice(warning="la luz no indica el filtro y hay flats de varios filtros: no se aplica flat")
     choice = FlatChoice([f.path for f in cands], filt or (cands[0].filter if cands else ""), warning=warn, warning_args=wargs)
+    odd = [f for f in cands if f.name_filter and f.filter and norm(f.name_filter) != norm(f.filter)]
+    if odd:
+        nf = odd[0].name_filter
+        choice.notes.append(("{} flats están en una carpeta o tienen un nombre del filtro {}, pero su cabecera dice {}: se usa "
+                             "la cabecera. Comprueba con qué filtro se tomaron.", (len(odd), nf, odd[0].filter)))
     by_exp: dict = {}
     for f in cands:
         by_exp.setdefault(None if f.exptime is None else round(f.exptime, 4), []).append(f)
@@ -441,24 +521,62 @@ def build_plan(frames: list, opts: Optional[MatchOptions] = None) -> Plan:
     groups: dict = {}
     for f in by["light"]:
         key = (f.size, f.binning, None if f.gain is None else round(f.gain, 3),
-               None if f.exptime is None else round(f.exptime, 4), f.filter.strip().lower())
+               None if f.exptime is None else round(f.exptime, 4), f.filter.strip().lower(),
+               f.calstat if opts.respect_calstat else "")
         groups.setdefault(key, []).append(f)
     plans = []
-    for (size, binning, gain, exptime, _filt), lights in groups.items():
+    for (size, binning, gain, exptime, _filt, calstat), lights in groups.items():
         temp = _median([f.temp for f in lights])
+        soft = next((f.calsoft for f in lights if f.calsoft), "")
         dark = choose_dark(exptime, gain, temp, size, binning, by["dark"], by["bias"], opts)
+        hot_from = dark
+        pre = []
+        if "D" in calstat:
+            dark = DarkChoice("ninguno", warning="estas imágenes ya traen el dark restado{}: no se resta otro",
+                              warning_args=(f" ({soft})" if soft else "",))
+            pre.append("dark")
+        elif "B" in calstat:
+            pre.append("bias")
+            if dark.mode == "modelo":
+                dark = DarkChoice("corriente", dark.paths, exptime, 1.0, dark.bias_paths,
+                                  "estas imágenes ya traen el bias restado: solo se resta la corriente oscura del modelo",
+                                  (), dark.notes, dark.model)
+            elif dark.mode in ("igual", "sin_escalar") and dark.bias_paths:
+                dark = DarkChoice("dark_menos_bias", dark.paths, dark.exptime, 1.0, dark.bias_paths,
+                                  "estas imágenes ya traen el bias restado: se resta el dark menos el bias", (), dark.notes)
+            else:
+                dark = DarkChoice("ninguno", warning="estas imágenes ya traen el bias restado y no hay cómo separar la "
+                                                     "corriente oscura (faltan bias o darks de varias exposiciones): no se "
+                                                     "resta dark")
         flat = choose_flat(lights[0].filter, size, binning, by["flat"], by["darkflat"], by["dark"], by["bias"], opts)
-        g = GroupPlan(lights, exptime, gain, temp, lights[0].filter, size, binning, dark, flat)
+        if "F" in calstat:
+            flat = None
+            pre.append("flat")
+        g = GroupPlan(lights, exptime, gain, temp, lights[0].filter, size, binning, dark, flat, calstat=calstat,
+                      calsoft=soft, hot_from=hot_from)
         if dark.warning:
             g.warnings.append((dark.warning, dark.warning_args))
-        if not dark.any and not (by["dark"] or by["bias"]):
+        g.warnings.extend(dark.notes)
+        if "F" in calstat:
+            g.warnings.append(("estas imágenes ya traen el flat aplicado: no se aplica otro", ()))
+        if not dark.any and not (by["dark"] or by["bias"]) and not pre:
             g.warnings.append(("sin darks ni bias: no se resta nada", ()))
-        if flat is None:
+        if flat is None and "F" not in calstat:
             g.warnings.append(("sin flats: no se corrige el viñeteo ni el polvo", ()))
-        elif flat.warning:
+        elif flat is not None and flat.warning:
             g.warnings.append((flat.warning, flat.warning_args))
+        if flat is not None:
+            g.warnings.extend(flat.notes)
         if flat is not None and flat.paths and any(dc.mode == "ninguno" for dc, _ in flat.darks):
             g.warnings.append(("a los flats no se les resta dark ni bias (no hay compatibles)", ()))
+        nf = {f.name_filter for f in lights if f.name_filter and f.filter
+              and f.name_filter.strip().lower() != f.filter.strip().lower()}
+        if nf:
+            g.warnings.append(("la carpeta o el nombre de estas luces sugieren el filtro {}, pero su cabecera dice {}: se usa "
+                               "la cabecera", (", ".join(sorted(nf)), lights[0].filter)))
+        if any(f.pedestal for f in lights):
+            g.warnings.append(("se suma el PEDESTAL de la cabecera ({} ADU) antes de calibrar",
+                               (next(f.pedestal for f in lights if f.pedestal),)))
         plans.append(g)
     plans.sort(key=lambda g: (g.size, g.filter, g.exptime or 0))
     masters = []
@@ -484,13 +602,107 @@ def build_plan(frames: list, opts: Optional[MatchOptions] = None) -> Plan:
 
 
 # ----------------------------------------------------------------- ejecución
-def _frames_of(path: str):
+def _frames_of(path: str, pedestal: float = 0.0):
     a = read_stack(path)
+    if pedestal:
+        a = a.astype(np.float32) + np.float32(pedestal)  # PEDESTAL: valor real = dato + PEDESTAL
     if a.ndim == 3:
         for fr in a:
             yield fr
     else:
         yield a
+
+
+def fit_dark_model(masters: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Ajuste por píxel de D(t) = B + I·t a darks maestros de varias exposiciones ``{t: imagen}``.
+
+    Devuelve (B, I): el bias del modelo (ADU) y la corriente oscura (ADU/s).
+    """
+    ts = np.array(sorted(masters), dtype=np.float64)
+    if ts.size < 2:
+        raise ValueError("el modelo lineal necesita darks de al menos dos exposiciones")
+    tm = float(ts.mean())
+    den = float(((ts - tm) ** 2).sum())
+    mean = sum(masters[t].astype(np.float64) for t in ts) / ts.size
+    slope = sum((t - tm) * (masters[t].astype(np.float64) - mean) for t in ts) / den
+    return (mean - slope * tm).astype(np.float32), slope.astype(np.float32)
+
+
+def _local_median(a: np.ndarray, k: int = 5) -> np.ndarray:
+    """Mediana en una ventana k × k (bordes por reflexión), solo con NumPy."""
+    r = k // 2
+    p = np.pad(a, r, mode="reflect")
+    w = np.lib.stride_tricks.sliding_window_view(p, (k, k))
+    out = np.empty(a.shape, np.float32)
+    step = max(1, 2_000_000 // max(1, a.shape[1] * k * k))
+    for r0 in range(0, a.shape[0], step):  # por franjas, para no gastar memoria
+        out[r0:r0 + step] = np.median(w[r0:r0 + step].reshape(-1, a.shape[1], k * k), axis=2)
+    return out
+
+
+def hot_pixel_mask(current: Optional[np.ndarray] = None, dark: Optional[np.ndarray] = None,
+                   limit: float = 5.0) -> Optional[np.ndarray]:
+    """Píxeles calientes: corriente oscura que se aparta más de ``limit`` ADU/s de la mediana (con el modelo lineal) o,
+    sin modelo, valores del dark maestro a más de ``limit`` desviaciones robustas de la mediana."""
+    if current is not None:
+        return np.abs(current - np.median(current)) > limit
+    if dark is not None:
+        med = float(np.median(dark))
+        sd = 1.4826 * float(np.median(np.abs(dark - med))) or 1.0
+        return np.abs(dark - med) > max(limit, 5.0) * sd
+    return None
+
+
+def fix_pixels(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Reemplaza los píxeles marcados por la mediana local de 5 × 5."""
+    if mask is None or not mask.any():
+        return img
+    out = img.copy()
+    med = _local_median(img, 5)
+    out[mask] = med[mask]
+    return out
+
+
+def clean_cosmics(img: np.ndarray, gain: float = 1.0, readnoise: float = 10.0, sigclip: float = 4.5,
+                  objlim: float = 5.0, iterations: int = 3) -> tuple[np.ndarray, int]:
+    """Quita rayos cósmicos con L.A.Cosmic simplificado (van Dokkum 2001), solo con NumPy.
+
+    Un rayo cósmico tiene bordes mucho más afilados que una estrella (que viene borrosa por el seeing): el laplaciano de
+    la imagen sobresale del ruido esperado (de Poisson con la ganancia ``gain`` en e⁻/ADU, más el ruido de lectura) y,
+    a diferencia de las estrellas, también sobresale de su estructura fina. Devuelve la imagen limpia y cuántos píxeles
+    se reemplazaron.
+    """
+    a = np.asarray(img, dtype=np.float32).copy()
+    gain = float(gain) if gain and gain > 0 else 1.0
+    total = np.zeros(a.shape, bool)
+    for _ in range(iterations):
+        up = np.repeat(np.repeat(a, 2, axis=0), 2, axis=1)  # submuestreo ×2
+        p = np.pad(up, 1, mode="edge")
+        lap = 4 * up - p[:-2, 1:-1] - p[2:, 1:-1] - p[1:-1, :-2] - p[1:-1, 2:]
+        lap = np.clip(lap, 0, None)
+        lplus = lap.reshape(a.shape[0], 2, a.shape[1], 2).mean(axis=(1, 3))
+        m5 = _local_median(a, 5)
+        noise = np.sqrt(np.clip(m5, 0, None) * gain + readnoise ** 2) / gain
+        noise = np.maximum(noise, 1e-3)
+        sig = lplus / (2 * noise)
+        sig = sig - _local_median(sig, 5)
+        m3 = _local_median(a, 3)
+        fine = m3 - _local_median(m3, 7)
+        fine = np.maximum(fine / noise, 0.01)
+        cr = (sig > sigclip) & ((lplus / (2 * noise)) / fine > objlim)
+        cr &= ~total
+        if not cr.any():
+            break
+        # los vecinos de un rayo también suelen estar afectados
+        g = cr.copy()
+        g[1:, :] |= cr[:-1, :]
+        g[:-1, :] |= cr[1:, :]
+        g[:, 1:] |= cr[:, :-1]
+        g[:, :-1] |= cr[:, 1:]
+        cr = g & (sig > sigclip / 2)
+        total |= cr
+        a[cr] = m5[cr]
+    return a, int(total.sum())
 
 
 def combine_frames(frames: Iterable[np.ndarray], n: int, method: str = "mediana", sigma: float = 3.0,
@@ -606,6 +818,10 @@ class Calibrator:
             i += 1
         return p
 
+    def _frames(self, path: str):
+        info = self.infos.get(path)
+        return _frames_of(path, info.pedestal if info is not None else 0.0)
+
     def _count(self, paths) -> int:
         return sum(self.infos[p].frames if p in self.infos else 1 for p in paths)
 
@@ -637,7 +853,7 @@ class Calibrator:
         if key not in self._cache:
             self._say("Combinando {} bias…", len(paths))
             n = self._count(paths)
-            a = combine_frames((fr for p in paths for fr in _frames_of(p)), n, self.opts.method, tick=self._tick)
+            a = combine_frames((fr for p in paths for fr in self._frames(p)), n, self.opts.method, tick=self._tick)
             ref = self.infos.get(paths[0])
             path = self._save_master("bias", self._label(ref), a, n)
             self._cache[key] = (a, path)
@@ -650,12 +866,39 @@ class Calibrator:
         if key not in self._cache:
             self._say("Combinando {} darks de {} s…", len(paths), "?" if e is None else f"{e:g}")
             n = self._count(paths)
-            a = combine_frames((fr for p in paths for fr in _frames_of(p)), n, self.opts.method, tick=self._tick)
+            a = combine_frames((fr for p in paths for fr in self._frames(p)), n, self.opts.method, tick=self._tick)
             ref = self.infos.get(paths[0])
             extra = {"EXPTIME": float(e)} if e is not None else {}
             path = self._save_master("dark", self._label(ref, e), a, n, extra)
             self._cache[key] = (a, path)
         return self._cache[key][0]
+
+    def model(self, c: DarkChoice) -> tuple[np.ndarray, np.ndarray]:
+        """Bias y corriente oscura del modelo lineal D(t) = B + I·t (se calcula una vez y se guarda)."""
+        key = ("modelo", tuple(sorted((float(e), tuple(sorted(p))) for e, p in c.model.items())))
+        if key not in self._cache:
+            masters = {}
+            for e, paths in c.model.items():
+                masters[float(e)] = self.bias(paths) if float(e) == 0.0 else self.raw_dark(paths, e)
+            self._say("Ajustando el modelo lineal de los darks ({} exposiciones)…", len(masters))
+            B, I = fit_dark_model(masters)
+            ref = self.infos.get(next(iter(c.model.values()))[0])
+            lab = self._label(ref)
+            exps = ", ".join(f"{e:g}" for e in sorted(masters))
+            pb = self._save_master("bias", "del_modelo_" + lab, B, len(masters), {"DARKEXPS": exps[:60]})
+            os.replace(pb, os.path.join(os.path.dirname(pb), f"bias_del_modelo_{lab}.fits"))
+            pi = self._save_master("dark", "corriente_" + lab, I, len(masters), {"BUNIT": "ADU/s", "DARKEXPS": exps[:60]})
+            os.replace(pi, os.path.join(os.path.dirname(pi), f"corriente_oscura_{lab}.fits"))
+            for k in [k for k, v in self.result.masters.items() if v in (pb, pi)]:
+                del self.result.masters[k]
+            self.result.masters[f"bias_del_modelo_{lab}.fits"] = os.path.join(self.master_dir, f"bias_del_modelo_{lab}.fits")
+            self.result.masters[f"corriente_oscura_{lab}.fits"] = os.path.join(self.master_dir, f"corriente_oscura_{lab}.fits")
+            hot = hot_pixel_mask(I, limit=self.opts.hot_limit)
+            self.result.notes.append(("Modelo de los darks: bias {} ADU y corriente oscura {} ADU/s (medianas); {} píxeles "
+                                      "calientes (más de {} ADU/s).", (f"{float(np.median(B)):.1f}", f"{float(np.median(I)):.3f}",
+                                                                       int(hot.sum()), self.opts.hot_limit)))
+            self._cache[key] = (B, I)
+        return self._cache[key]
 
     def dark_for(self, c: DarkChoice) -> Optional[np.ndarray]:
         """La imagen que se resta, según el modo elegido en el plan."""
@@ -663,11 +906,24 @@ class Calibrator:
             return None
         if c.mode == "bias":
             return self.bias(c.bias_paths)
+        if c.mode in ("modelo", "corriente"):
+            B, I = self.model(c)
+            t = np.float32(c.exptime or 0.0)
+            return (I * t).astype(np.float32) if c.mode == "corriente" else (B + I * t).astype(np.float32)
         d = self.raw_dark(c.paths, c.exptime)
         if c.mode == "escalado":
             b = self.bias(c.bias_paths)
             return ((d - b) * np.float32(c.scale) + b).astype(np.float32)
+        if c.mode == "dark_menos_bias":
+            return (d - self.bias(c.bias_paths)).astype(np.float32)
         return d
+
+    def _hot_mask(self, c: DarkChoice) -> Optional[np.ndarray]:
+        if c.mode in ("modelo", "corriente"):
+            return hot_pixel_mask(self.model(c)[1], limit=self.opts.hot_limit)
+        if c.mode in ("igual", "sin_escalar", "dark_menos_bias", "escalado") and c.paths:
+            return hot_pixel_mask(dark=self.raw_dark(c.paths, c.exptime), limit=self.opts.hot_limit)
+        return None
 
     def flat(self, c: Optional[FlatChoice]) -> Optional[np.ndarray]:
         if c is None or not c.paths:
@@ -680,7 +936,7 @@ class Calibrator:
                 for dc, paths in c.darks:
                     d = self.dark_for(dc)
                     for p in paths:
-                        for fr in _frames_of(p):
+                        for fr in self._frames(p):
                             fr = np.asarray(fr, np.float32)
                             top = float(np.nanmax(fr)) if fr.size else 0.0
                             if top > 0:
@@ -730,6 +986,8 @@ class Calibrator:
         used = set()
         for g in plan.groups:
             used.update(g.dark.paths, g.dark.bias_paths)
+            for ps in g.dark.model.values():
+                used.update(ps)
             if g.flat:
                 used.update(g.flat.paths)
                 for dc, _ in g.flat.darks:
@@ -749,17 +1007,29 @@ class Calibrator:
             for g in plan.groups:
                 dark = self.dark_for(g.dark)
                 flat = self.flat(g.flat)
+                hot = self._hot_mask(g.hot_from or g.dark) if self.opts.clean_hot else None
+                if self.opts.clean_hot and hot is None:
+                    self.result.notes.append(("{}: no se limpiaron los píxeles calientes (hace falta un dark o el modelo "
+                                              "de darks).", (g.lights[0].name,)))
                 if g is main:  # el grupo principal: sus maestros se pueden usar en el modo medición
                     self.result.first = {"dark": self._path_of("dark", g.dark.paths) if g.dark.mode == "igual" else "",
                                          "bias": self._path_of("bias", g.dark.bias_paths),
                                          "flat": self._path_of("flat", g.flat.paths) if g.flat else ""}
-                stat = ("B" if g.dark.mode in ("bias", "escalado") else "") + \
-                       ("D" if g.dark.mode in ("igual", "escalado", "sin_escalar") else "") + ("F" if flat is not None else "")
+                stat = ("B" if g.dark.mode in ("bias", "escalado", "modelo") else "") + \
+                       ("D" if g.dark.mode in ("igual", "escalado", "sin_escalar", "modelo", "corriente",
+                                               "dark_menos_bias") else "") + ("F" if flat is not None else "")
+                stat = "".join(c for c in "BDF" if c in stat + g.calstat)
+                n_cr = 0
                 for f in g.lights:
                     self._say("Calibrando {}…", f.name)
-                    frames_ = list(_frames_of(f.path))
+                    frames_ = list(self._frames(f.path))
                     for j, img in enumerate(frames_):
                         out = cal.apply_calibration(img, dark, flat, None)
+                        if hot is not None and hot.shape == out.shape:
+                            out = fix_pixels(np.asarray(out, np.float32), hot)
+                        if self.opts.clean_cosmics:
+                            out, k = clean_cosmics(out, f.egain or 1.0)
+                            n_cr += k
                         suf = f"_{j + 1:04d}" if len(frames_) > 1 else ""
                         q = self._free(self.cal_dir, os.path.splitext(f.name)[0] + suf + "_calibrada.fits")
                         hdr = dict(f.header)
@@ -768,11 +1038,19 @@ class Calibrator:
                         if g.dark.mode == "escalado":
                             hdr["DARKSCAL"] = round(float(g.dark.scale), 6)
                             hdr["DARKEXP"] = float(g.dark.exptime)
+                        if g.dark.mode in ("modelo", "corriente"):
+                            hdr["DARKMODE"] = "modelo B+I*t" if g.dark.mode == "modelo" else "solo I*t"
+                        if f.pedestal:
+                            hdr["PEDAPPL"] = float(f.pedestal)
+                        if hot is not None:
+                            hdr["HOTFIX"] = int(hot.sum())
                         write_fits(q, out, hdr)
                         self.result.outputs.append(q)
                         if len(self.result.pairs) < 50:
                             self.result.pairs.append((f.path, j, q))
                         self._tick()
+                if self.opts.clean_cosmics and n_cr:
+                    self.result.notes.append(("{} luces: se quitaron {} píxeles de rayos cósmicos.", (len(g.lights), n_cr)))
         except InterruptedError:
             self.result.cancelled = True
         self._say("Listo", )

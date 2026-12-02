@@ -40,6 +40,9 @@ def _parse_header(f) -> tuple[dict, list[str]]:
                 end = True
                 break
             cards.append(c.rstrip())
+            if key in ("HISTORY", "COMMENT"):  # varias tarjetas: se juntan en un texto
+                hdr[key] = (str(hdr.get(key, "")) + "\n" + c[8:].strip()).strip()
+                continue
             if c[8:10] == "= ":
                 v = c[10:].split(" /")[0].strip()
                 if v.startswith("'"):
