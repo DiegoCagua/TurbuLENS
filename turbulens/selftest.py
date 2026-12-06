@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 
 
@@ -21,7 +20,7 @@ def run(argv: list[str]) -> int:
     from .core import dimm, export, pipeline
     from .core.video import VideoReader
 
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])  # tiene que existir mientras se dibujan las gráficas
     args = [a for a in argv if not a.startswith("--")]
     out = args[1] if len(args) > 1 else tempfile.mkdtemp(prefix="turbulens_")
     video = args[0] if args else None

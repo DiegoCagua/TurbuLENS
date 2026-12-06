@@ -1,16 +1,40 @@
-## TurbuLENS 1.6.2
+## TurbuLENS 1.7.0
 
 Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: no hay que instalar nada más. Funciona en **español, inglés y portugués**.
 
 | Sistema | Archivo | Se abre con |
 |---|---|---|
-| Windows 10/11 (64 bits) | `TurbuLENS-v1.6.2-Windows-x64.zip` | `TurbuLENS.exe` |
-| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.6.2-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
-| Mac con Intel | `TurbuLENS-v1.6.2-macOS-Intel.zip` | `TurbuLENS.app` |
-| Linux (64 bits) | `TurbuLENS-v1.6.2-Linux-x64.tar.gz` | `TurbuLENS` |
+| Windows 10/11 (64 bits) | `TurbuLENS-v1.7.0-Windows-x64.zip` | `TurbuLENS.exe` |
+| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.7.0-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
+| Mac con Intel | `TurbuLENS-v1.7.0-macOS-Intel.zip` | `TurbuLENS.app` |
+| Linux (64 bits) | `TurbuLENS-v1.7.0-Linux-x64.tar.gz` | `TurbuLENS` |
 
 ### En esta versión
-Revisión con los datos reales del Taller 3 (imágenes de Altair con el CGE Pro 1100 y la ST-2000XM, darks, flats y GOES-19).
+Una revisión completa de la experiencia de uso, de principio a fin.
+
+**Cargar el video**
+- Página de inicio nueva: una zona amplia para soltar o buscar el video, la lista de **videos recientes** (un clic y se abre) y **consejos para grabar**.
+- **Primer vistazo**: al abrir un video, TurbuLENS revisa el primer cuadro y dice si se ve la imagen doble, a qué separación, si la estrella satura la cámara o si se ve débil. La vista previa marca la estrella con un anillo y la muestra ampliada en una esquina.
+- `Ctrl+O` (`⌘O` en el Mac) abre un video, o una imagen en el modo imágenes.
+
+**Procesar en vivo**
+- Mientras procesa, **Procesar** muestra el recorte que se está midiendo con los dos centroides, el **seeing parcial**, cuántos cuadros lleva, el porcentaje con los dos puntos y una gráfica de la separación en los últimos cuadros.
+
+**Resultados e historial**
+- El seeing lleva su **incertidumbre estadística** (por ejemplo 1,74″ ± 0,05): cuánto cambiaría con otro tramo igual de largo del mismo cielo, contando que los cuadros seguidos no son del todo independientes. Sale también en las exportaciones, en el historial y en el informe PDF.
+- El **historial** muestra primero la etiqueta, el seeing (con su ±), el seeing corregido por exposición y r₀; se ordena por cualquier columna con un clic en el título y un **doble clic abre** el análisis en Resultados. Antes de reemplazar un análisis sin guardar, pregunta.
+- Al borrar del historial el análisis que está abierto, este vuelve a quedar «sin guardar» (antes se podía perder sin aviso). La confirmación dice cuáles se van a borrar.
+- Las notas del procesamiento (región ajustada, estrella perdida y reencontrada…) salen en el idioma elegido.
+
+**Para todas las pantallas**
+- Las páginas caben en ventanas de 1280 × 720 sin desplazarse de lado: la pantalla de inicio, los parámetros, el visor de píxeles, la calibración, el satélite y las preguntas se acomodan al ancho disponible.
+- Modo educativo: las lecciones ya vistas llevan ✓ en el menú (solo durante la sesión).
+
+**Satélite**
+- Al elegir la calibración de Λ₀ de Bogotá, el espesor z pasa a 1 km (antes podía quedar en 4 km y el seeing salía menos de la mitad del real). Si cambias Λ₀ o z, la calibración pasa a «Propio».
+- Calibrar Λ₀ con el DIMM o quitar el seeing actualiza la carpeta de resultados de esa noche en vez de crear otra.
+
+Lo que trajo la 1.6.2 (revisión con los datos del Taller 3: Altair con el CGE Pro 1100 y la ST-2000XM, darks, flats y GOES-19):
 
 **Calibración de imágenes**
 - Respeta `CALSTAT` y el «Auto-Dark Subtraction» de TheSkyX: a una imagen con el dark ya restado no se le resta otro (antes el fondo quedaba negativo). Una casilla permite ignorar la cabecera.
@@ -86,4 +110,4 @@ Lo que trajo la 1.5 (en la 1.5.1 se sumó **José Alejandro López Hernández** 
 
 La primera vez, Windows puede mostrar «Windows protegió su PC»: pulsa *Más información → Ejecutar de todas formas*. En Mac, abre la app con clic derecho → *Abrir*.
 
-Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.2) [Software]. https://github.com/DiegoCagua/TurbuLENS
+Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.7.0) [Software]. https://github.com/DiegoCagua/TurbuLENS

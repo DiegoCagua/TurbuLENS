@@ -117,11 +117,18 @@ class CentroidView(QWidget):
             p.setPen(QColor(pal["bad"]))
             p.drawText(QRectF(0, self.height() - 30, self.width(), 24), Qt.AlignCenter,
                        "En este cuadro no se detectaron los dos puntos")
-        p.setPen(QColor("#D8DAE0"))
-        f = QFont(self.font())
-        f.setPointSizeF(9)
-        p.setFont(f)
-        p.drawText(QRectF(8, 6, self.width() - 16, 18), Qt.AlignLeft | Qt.AlignVCenter, self.caption)
+        if self.caption:
+            # El texto se parte en líneas si no cabe, sobre una franja oscura para que se lea sobre la imagen.
+            f = QFont(self.font())
+            f.setPointSizeF(9)
+            p.setFont(f)
+            flags = Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap
+            br = p.fontMetrics().boundingRect(QRectF(8, 6, self.width() - 16, 60).toRect(), flags, self.caption)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(0, 0, 0, 140))
+            p.drawRoundedRect(QRectF(br).adjusted(-5, -3, 5, 3), 5, 5)
+            p.setPen(QColor("#D8DAE0"))
+            p.drawText(QRectF(br), flags, self.caption)
         p.end()
 
 

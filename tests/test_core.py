@@ -115,7 +115,7 @@ def test_fits_cube_and_table(tmp_path):
 
 @pytest.mark.parametrize("fmt", ["PNG", "TIFF", "JPG", "NPY", "FITS"])
 def test_pipeline_on_synthetic_video(tmp_path, fmt):
-    av = pytest.importorskip("av")
+    pytest.importorskip("av")
     vid = tmp_path / "sintetico.mkv"
     n = 240
     p1, p2 = make_video(str(vid), n=n, sigma_l=0.7, sigma_t=0.6)
@@ -357,3 +357,79 @@ def test_star_models_pixel_integration_and_measure_all():
     t = measure_all(big)  # sin nivel: la saturada se reconoce por su pico plano
     assert len(t.fits) == 4 and t.rejected["saturada"] >= 1
     assert float(np.mean(t.fwhm)) == pytest.approx(2.6, rel=0.03)
+
+
+def test_seeing_uncertainty_matches_repeated_measurements():
+    """La incertidumbre estadística del seeing coincide con la dispersión de muchas mediciones simuladas."""
+    from turbulens.core import dimm
+
+    rng = np.random.default_rng(7)
+    n = 1200
+    m = np.zeros(n, dtype=[("frame", "i4"), ("t", "f8"), ("x1", "f8"), ("y1", "f8"), ("x2", "f8"), ("y2", "f8"),
+                           ("valid", "?")])
+    m["frame"] = np.arange(n)
+    m["t"] = np.arange(n) / 60
+    m["valid"] = True
+    vals, errs = [], []
+    for _ in range(120):
+        m["x1"], m["y1"] = rng.normal(0, 0.5, n), rng.normal(0, 0.5, n)
+        m["x2"], m["y2"] = 20 + rng.normal(0, 0.5, n), rng.normal(0, 0.5, n)
+        r = dimm.analyze(m, dimm.DimmParams(scale_arcsec_px=1.0))
+        vals.append(r.eps)
+        errs.append(r.eps_err)
+    assert np.mean(errs) == pytest.approx(np.std(vals), rel=0.2)
+    # Cuadros seguidos parecidos (r₁ alto) cuentan como menos datos independientes: más incertidumbre
+    assert dimm.seeing_rel_error(1000, 0.8) > 1.5 * dimm.seeing_rel_error(1000, 0.0)
+    assert math.isnan(dimm.seeing_rel_error(2))
+
+
+def test_pipeline_live_view_and_notes_in_any_language(tmp_path):
+    pytest.importorskip("av")
+    from turbulens.core import pipeline
+    from turbulens.core.video import VideoReader
+
+    vid = tmp_path / "v.mkv"
+    make_video(str(vid), n=160, w=480, h=320)
+    r = VideoReader(str(vid))
+    got = []
+    pipeline.LIVE_EVERY_S, old = 0.0, pipeline.LIVE_EVERY_S
+    try:
+        res = pipeline.run(r, pipeline.ProcessOptions(roi=(0, 0, 64, 64), start=0, stop=159, save_images=False),
+                           live=got.append)
+    finally:
+        pipeline.LIVE_EVERY_S = old
+        r.close()
+    assert got, "la vista en vivo no recibió nada"
+    rows = np.concatenate([g["rows"] for g in got])
+    assert rows.size == res.meas.size and np.array_equal(rows["frame"], res.meas["frame"])
+    side = res.options.roi[2]
+    assert got[-1]["crop"].shape == (side, side) and len(got[-1]["spots"]) == 5
+    # Las notas son plantillas: salen en español sin traducir y en el idioma elegido con ``tr``
+    assert res.notes and all(isinstance(n, tuple) for n in res.notes)
+    es = [pipeline.note_text(n) for n in res.notes]
+    assert any("× " in t and "px" in t for t in es)
+    from turbulens import i18n
+
+    try:
+        i18n.load("en")
+        en = [pipeline.note_text(n, i18n.tr) for n in res.notes]
+    finally:
+        i18n.load("es")
+    assert en != es and all("{}" not in t for t in en)
+    assert pipeline.note_text("texto de una versión anterior") == "texto de una versión anterior"
+
+
+def test_first_look_finds_pair_saturation_and_nothing():
+    from turbulens.core import pipeline
+
+    yy, xx = np.mgrid[0:300, 0:400]
+    rng = np.random.default_rng(0)
+    img = 10 + rng.normal(0, 2, yy.shape)
+    for x, y in ((200, 150), (212, 145)):
+        img += 120 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 1.5 ** 2))
+    ok = pipeline.first_look(np.clip(img, 0, 255).astype(np.uint8), 8)
+    assert ok["found"] and not ok["saturated"] and ok["sep"] == pytest.approx(13, abs=1) and ok["snr"] > 20
+    sat = img.copy()
+    sat[sat > 90] = 255
+    assert pipeline.first_look(np.clip(sat, 0, 255).astype(np.uint8), 8)["saturated"]
+    assert not pipeline.first_look(np.clip(10 + rng.normal(0, 2, yy.shape), 0, 255).astype(np.uint8), 8)["found"]

@@ -272,6 +272,147 @@ class Kpi(QFrame):
             self.n.setStyleSheet("")
 
 
+class DropZone(QFrame):
+    """Zona para soltar un archivo o hacer clic para buscarlo: ícono, título y una línea de ayuda."""
+
+    clicked = Signal()
+
+    def __init__(self, title: str, subtitle: str = "", hint: str = "", parent=None):
+        super().__init__(parent)
+        self.setObjectName("dropzone")
+        self.setAttribute(Qt.WA_Hover)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMinimumHeight(210)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 22)
+        lay.setSpacing(6)
+        lay.addStretch(1)
+        self.icon = QLabel()
+        self.icon.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.icon)
+        lay.addSpacing(4)
+        for text, role in ((title, "h2"), (subtitle, "muted"), (hint, "small")):
+            if text:
+                lb = label(text, role, wrap=True)
+                lb.setAlignment(Qt.AlignCenter)
+                lay.addWidget(lb)
+        lay.addStretch(1)
+        theme.changed.connect(self._draw_icon)
+        self._draw_icon()
+
+    def _draw_icon(self, *_):
+        """Una cámara de video con la imagen doble de una estrella adentro, del color del tema."""
+        size = 64
+        pm = QPixmap(size * 2, size * 2)
+        pm.setDevicePixelRatio(2.0)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        col = QColor(theme.pal["accent"])
+        p.setPen(QPen(col, 3.2))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(6, 16, 38, 32, 7, 7)
+        path = QPainterPath()
+        path.moveTo(46, 27)
+        path.lineTo(59, 19)
+        path.lineTo(59, 45)
+        path.lineTo(46, 37)
+        path.closeSubpath()
+        p.drawPath(path)
+        p.setPen(Qt.NoPen)
+        p.setBrush(col)
+        p.drawEllipse(15, 25, 8, 8)
+        p.drawEllipse(26, 31, 8, 8)
+        p.end()
+        self.icon.setPixmap(pm)
+
+    def set_active(self, on: bool) -> None:
+        """Resalta la zona mientras se arrastra un archivo encima."""
+        self.setProperty("active", "true" if on else "false")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def mouseReleaseEvent(self, ev):
+        if ev.button() == Qt.LeftButton and self.rect().contains(ev.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(ev)
+
+    def keyPressEvent(self, ev):
+        if ev.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit()
+            return
+        super().keyPressEvent(ev)
+
+
+class Sparkline(QWidget):
+    """Gráfica mínima de una serie (los últimos valores) con su media: para ver algo que avanza en vivo."""
+
+    def __init__(self, parent=None, height: int = 64):
+        super().__init__(parent)
+        self.setMinimumHeight(height)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.values = None
+        self.caption = ""
+        theme.changed.connect(self._on_theme)  # un método (no una lambda): Qt lo desconecta al borrar el widget
+
+    def _on_theme(self, *_):
+        self.update()
+
+    def set_values(self, values, caption: str = "") -> None:
+        import numpy as np
+
+        v = np.asarray(values, dtype=float) if values is not None else None
+        self.values = v[np.isfinite(v)] if v is not None and v.size else None
+        self.caption = caption
+        self.update()
+
+    def paintEvent(self, ev):
+        pal = theme.pal
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        p.setPen(QPen(QColor(pal["border"]), 1))
+        p.setBrush(QColor(pal["panel2"]))
+        p.drawRoundedRect(r, 8, 8)
+        v = self.values
+        if v is None or v.size < 2:
+            p.end()
+            return
+        lo, hi = float(v.min()), float(v.max())
+        if hi - lo < 1e-9:
+            lo, hi = lo - 0.5, hi + 0.5
+        pad = 0.12 * (hi - lo)
+        lo, hi = lo - pad, hi + pad
+        x0, x1 = r.left() + 8, r.right() - 8
+        y0, y1 = r.top() + (18 if self.caption else 6), r.bottom() - 6
+        n = v.size
+
+        def pt(i, val):
+            from PySide6.QtCore import QPointF
+
+            return QPointF(x0 + (x1 - x0) * i / (n - 1), y1 - (y1 - y0) * (val - lo) / (hi - lo))
+
+        mean = float(v.mean())
+        p.setPen(QPen(QColor(pal["muted"]), 1, Qt.DashLine))
+        p.drawLine(pt(0, mean), pt(n - 1, mean))
+        path = QPainterPath()
+        path.moveTo(pt(0, v[0]))
+        for i in range(1, n):
+            path.lineTo(pt(i, v[i]))
+        p.setPen(QPen(QColor(pal["accent"]), 1.4))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+        if self.caption:
+            p.setPen(QColor(pal["muted"]))
+            f = p.font()
+            f.setPixelSize(11)
+            p.setFont(f)
+            p.drawText(r.adjusted(8, 3, -8, 0), Qt.AlignLeft | Qt.AlignTop, self.caption)
+        p.end()
+
+
 def scroll(widget: QWidget) -> QScrollArea:
     sa = QScrollArea()
     sa.setWidgetResizable(True)
@@ -417,6 +558,8 @@ class FlowLayout(QLayout):
         x, y, line_h = rect.x(), rect.y(), 0
         sp = self.spacing()
         for it in self._items:
+            if it.isEmpty():  # widgets ocultos: no ocupan lugar ni dejan un hueco
+                continue
             hint = it.sizeHint()
             nx = x + hint.width() + sp
             if nx - sp > rect.right() and line_h > 0:
@@ -429,6 +572,72 @@ class FlowLayout(QLayout):
             x = nx
             line_h = max(line_h, hint.height())
         return y + line_h - rect.y()
+
+
+def flow_row(*items, spacing: int = 10) -> QWidget:
+    """Una fila que pasa a la línea siguiente cuando no cabe. Una tupla agrupa elementos que van siempre juntos
+    (por ejemplo, una etiqueta y su campo). Los textos sueltos se vuelven etiquetas."""
+    w = QWidget()
+    w.setObjectName("transparent")
+    lay = FlowLayout(w, spacing)
+
+    def one(it):
+        if isinstance(it, str):
+            return label(it)
+        if isinstance(it, tuple):
+            g = QWidget()
+            g.setObjectName("transparent")
+            g.setLayout(hbox(*it, spacing=6))
+            return g
+        return it
+
+    for it in items:
+        if it is not None:
+            lay.addWidget(one(it))
+    return w
+
+
+class ResponsiveGrid(QWidget):
+    """Rejilla que reparte los elementos (de arriba abajo, columna por columna) en tantas columnas como quepan."""
+
+    def __init__(self, widgets, max_cols: int = 4, hspacing: int = 14, vspacing: int = 2, parent=None,
+                 by_rows: bool = False):
+        super().__init__(parent)
+        self.setObjectName("transparent")
+        self._by_rows = by_rows  # True: 1 2 / 3 4 (como se lee); False: de arriba abajo, columna por columna
+        self._items = list(widgets)
+        self._max = max(1, max_cols)
+        self._cols = 0
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setHorizontalSpacing(hspacing)
+        self._grid.setVerticalSpacing(vspacing)
+        self._colw = max((w.sizeHint().width() for w in self._items), default=100)
+        self._place(self._max)
+
+    def _place(self, cols: int) -> None:
+        if cols == self._cols:
+            return
+        self._cols = cols
+        for w in self._items:
+            self._grid.removeWidget(w)
+        rows = -(-len(self._items) // cols)
+        for i, w in enumerate(self._items):
+            if self._by_rows:
+                self._grid.addWidget(w, i // cols, i % cols)
+            else:
+                self._grid.addWidget(w, i % rows, i // rows)
+        for c in range(self._max):
+            self._grid.setColumnStretch(c, 1 if c < cols else 0)
+        self.updateGeometry()
+
+    def minimumSizeHint(self):
+        return QSize(self._colw, super().minimumSizeHint().height())
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        hs = self._grid.horizontalSpacing()
+        self._place(max(1, min(self._max, (ev.size().width() + hs) // (self._colw + hs))))
 
 
 # ------------------------------------------------- elegir archivos y carpetas

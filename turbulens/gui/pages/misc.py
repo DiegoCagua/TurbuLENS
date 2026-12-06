@@ -22,11 +22,12 @@ class ModeCard(QFrame):
         self.setProperty("card", "true")
         self.setCursor(Qt.PointingHandCursor)
         self.cb = cb
-        self.setMinimumSize(380, 180)
+        self.setMinimumSize(380, 150)
         self.setMaximumWidth(520)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(26, 24, 26, 22)
         lay.setSpacing(10)
+        self._lay = lay
         t = label(title, "h1")
         d = label(text, "muted", wrap=True)
         d.setStyleSheet("font-size:15px;")
@@ -37,6 +38,10 @@ class ModeCard(QFrame):
         b.setMinimumHeight(42)
         lay.addLayout(hbox(b, "stretch"))
 
+    def set_compact(self, on: bool) -> None:
+        self._lay.setContentsMargins(*((22, 16, 22, 16) if on else (26, 24, 26, 22)))
+        self._lay.setSpacing(6 if on else 10)
+
     def mousePressEvent(self, ev):
         if ev.button() == Qt.LeftButton:
             self.cb()
@@ -46,9 +51,19 @@ class StartPage(QWidget):
     def __init__(self, main):
         super().__init__()
         self.main = main
-        lay = QVBoxLayout(self)
+        # Todo va dentro de un área con desplazamiento: en pantallas bajas (1280 × 720) nada queda fuera de alcance.
+        from ..widgets import scroll
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        body = QWidget()
+        body.setObjectName("transparent")
+        outer.addWidget(scroll(body))
+        lay = QVBoxLayout(body)
         lay.setContentsMargins(30, 20, 30, 24)
         lay.setSpacing(22)
+        self._lay = lay
+        self._compact = None
         top = QHBoxLayout()
         top.addStretch(1)
         from PySide6.QtWidgets import QComboBox
@@ -72,17 +87,20 @@ class StartPage(QWidget):
         t = label(APP_NAME, "hero")
         t.setAlignment(Qt.AlignCenter)
         lay.addWidget(t)
+        self.hero = t
         i = label(INSTITUTION, "muted")
         i.setAlignment(Qt.AlignCenter)
         lay.addWidget(i)
-        d = label("Separa videos de un DIMM en imágenes, mide la imagen doble de una estrella y calcula el seeing de tu cielo.",
-                  "muted", wrap=True)
+        d = label("Mide el seeing de tu cielo con un DIMM, aprende estadística con datos reales, calibra imágenes "
+                  "astronómicas y revisa las nubes con el satélite GOES.", "muted", wrap=True)
         d.setAlignment(Qt.AlignCenter)
         lay.addWidget(d)
         from PySide6.QtWidgets import QGridLayout
 
         grid = QGridLayout()
         grid.setSpacing(20)
+        self._grid = grid
+        self._cards = []
         for i, (title, text, cta, mode) in enumerate((
             ("Medición del seeing", "Para mediciones reales de tu sitio de observación con un DIMM: extracción de cuadros, "
              "seeing, historial y exportación de datos.", "Entrar al modo medición  →", "analisis"),
@@ -95,6 +113,7 @@ class StartPage(QWidget):
         )):
             c = ModeCard(title, text, cta, lambda *_, m=mode: self.main.set_mode(m))
             grid.addWidget(c, i // 2, i % 2)
+            self._cards.append(c)
         cards = QHBoxLayout()
         cards.addStretch(1)
         cards.addLayout(grid, 4)
@@ -119,9 +138,22 @@ class StartPage(QWidget):
             self.lang_c.blockSignals(False)
 
     def on_theme(self, pal):
-        self.logo.setPixmap(app_icon(84))
+        self.logo.setPixmap(app_icon(60 if self._compact else 84))
         self.theme_b.setIcon(sun_moon_icon(theme.dark, pal["text"]))
         self.theme_b.setToolTip("Tema claro" if theme.dark else "Tema oscuro")
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        compact = self.height() < 860
+        if compact != self._compact:
+            self._compact = compact
+            self._lay.setSpacing(12 if compact else 22)
+            self._lay.setContentsMargins(*((30, 12, 30, 14) if compact else (30, 20, 30, 24)))
+            self._grid.setSpacing(14 if compact else 20)
+            self.hero.setStyleSheet("font-size: 34px;" if compact else "")
+            for c in self._cards:
+                c.set_compact(compact)
+            self.logo.setPixmap(app_icon(60 if compact else 84))
 
 
 class StartAbout(QWidget):

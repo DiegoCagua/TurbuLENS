@@ -103,6 +103,9 @@ class DimmResult:
     eps_exp_t: float = float("nan")
     eps_exp_zenith: float = float("nan")
     corr_lag1: float = float("nan")
+    # Incertidumbre estadística (1 σ) del seeing: la de estimar una varianza con los cuadros usados, contando que
+    # los cuadros seguidos no son del todo independientes. No incluye errores de escala, foco o exposición.
+    eps_err: float = float("nan")
     # Arreglos por cuadro (no se guardan en la tabla del historial)
     arrays: dict = field(default_factory=dict, repr=False)
 
@@ -172,6 +175,20 @@ def _pair_sigmas(frames: np.ndarray, lon: np.ndarray, tra: np.ndarray, used: np.
     l2 = (lon[keep] + lon[j]) / 2
     t2 = (tra[keep] + tra[j]) / 2
     return float(np.std(l2, ddof=1)), float(np.std(t2, ddof=1)), int(keep.size)
+
+
+def seeing_rel_error(n: int, r1: float = 0.0) -> float:
+    """Error relativo (1 σ) de un seeing calculado con la varianza de ``n`` cuadros.
+
+    La varianza de N datos independientes tiene un error relativo √(2/(N−1)); el seeing va como la varianza
+    elevada a 3/5, así que su error relativo es 3/5 de ese. Si los cuadros seguidos están correlacionados (r₁),
+    cuentan como N·(1−r₁²)/(1+r₁²) datos independientes.
+    """
+    if n < 3:
+        return float("nan")
+    r = min(max(r1, 0.0), 0.95) if math.isfinite(r1) else 0.0
+    n_eff = n * (1 - r * r) / (1 + r * r)
+    return 0.6 * math.sqrt(2.0 / max(n_eff - 1.0, 1.0))
 
 
 def _lag1(frames: np.ndarray, x: np.ndarray, used: np.ndarray) -> float:
@@ -276,4 +293,7 @@ def analyze(meas: np.ndarray, params: DimmParams, clip_k: float = 5.0) -> DimmRe
         r1 = [_lag1(frames, a, used) for a in (lon, tra)]
         r1 = [v for v in r1 if math.isfinite(v)]
         res.corr_lag1 = float(np.mean(r1)) if r1 else float("nan")
+    if math.isfinite(res.eps_l) and math.isfinite(res.eps_t):
+        rel = seeing_rel_error(res.n_used, res.corr_lag1)
+        res.eps_err = rel * math.hypot(res.eps_l, res.eps_t) / 2  # error de la media de dos valores casi independientes
     return res

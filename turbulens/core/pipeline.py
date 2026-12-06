@@ -26,7 +26,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from .detect import DetectConfig, config_for_radius, detect_pairs, estimate_spot_size
-from .dimm import DimmParams, DimmResult, analyze
+from .dimm import DimmParams, DimmResult
 from .video import VideoReader
 from .writers import FrameSink
 
@@ -79,6 +79,17 @@ class ProcessResult:
 
 
 MIN_ROI = 16  # px: más pequeño no caben dos spots con margen
+
+
+def note_text(note, translate: Optional[Callable[[str], str]] = None) -> str:
+    """Texto de una nota del procesamiento: ``(plantilla, valores)`` o un texto ya escrito (versiones anteriores).
+
+    Con ``translate`` (``i18n.tr``) la plantilla sale en el idioma de la interfaz; sin él, en español.
+    """
+    if isinstance(note, (tuple, list)) and len(note) == 2 and isinstance(note[0], str):
+        tmpl, args = note
+        return (translate(tmpl) if translate else tmpl).format(*args)
+    return translate(str(note)) if translate else str(note)
 
 
 def _smooth(a: np.ndarray, k: int) -> np.ndarray:
@@ -169,6 +180,40 @@ def find_star(frame: np.ndarray, near: Optional[tuple] = None, radius: Optional[
     return r["cx"], r["cy"]
 
 
+def first_look(frame: np.ndarray, bit_depth: int = 8) -> dict:
+    """Revisión rápida del primer cuadro: ¿se ve la imagen doble?, ¿satura?, ¿qué tan brillante es?
+
+    Devuelve ``{"found", "cx", "cy", "sep", "r", "peak", "full", "saturated", "snr"}`` (coordenadas del cuadro).
+    """
+    a = np.asarray(frame, dtype=np.float32)
+    H, W = a.shape
+    full = float(2 ** int(bit_depth) - 1) if bit_depth and bit_depth <= 16 else float(np.nanmax(a))
+    out = {"found": False, "cx": W / 2.0, "cy": H / 2.0, "sep": float("nan"), "r": float("nan"),
+           "peak": float("nan"), "full": full, "saturated": False, "snr": float("nan")}
+    try:
+        r = locate_pair(a)
+    except Exception:
+        r = None
+    if r is None:
+        return out
+    out.update(found=bool(r["valid"]), cx=r["cx"], cy=r["cy"], sep=r["sep"], r=r["r"])
+    half = int(max(12, (r["sep"] if r["valid"] else 0) / 2 + 4 * max(r["r"], 1.0) + 6))
+    x0, x1 = max(0, int(r["cx"]) - half), min(W, int(r["cx"]) + half + 1)
+    y0, y1 = max(0, int(r["cy"]) - half), min(H, int(r["cy"]) + half + 1)
+    win = a[y0:y1, x0:x1]
+    if win.size < 16:
+        return out
+    border = np.concatenate([win[0], win[-1], win[1:-1, 0], win[1:-1, -1]])
+    bg = float(np.median(border))
+    noise = max(1.4826 * float(np.median(np.abs(border - bg))), 0.5)
+    peak = float(win.max())
+    out["peak"] = peak
+    out["snr"] = (peak - bg) / noise
+    # Satura si al menos dos píxeles tocan el máximo del formato (un píxel suelto puede ser un píxel caliente).
+    out["saturated"] = bool(full > 0 and int((win >= 0.995 * full).sum()) >= 2)
+    return out
+
+
 def roi_size_for(sep_dx: float, sep_dy: float, r_spot: float, jitter: float = 0.0, frame_shape=None) -> int:
     """Lado de una región cuadrada que contiene la pareja con margen para el fondo y el movimiento."""
     margin = max(12.0, 3.0 * r_spot + 4.0 * jitter + 6.0)
@@ -203,9 +248,15 @@ def _calibrate(frame: np.ndarray, cal: Optional[dict]) -> np.ndarray:
     return apply_calibration(frame, cal.get("dark"), cal.get("flat"), cal.get("bias"))
 
 
+LIVE_EVERY_S = 0.12  # cada cuánto se envía una vista en vivo (como máximo)
+
+
 def run(reader: VideoReader, opts: ProcessOptions,
         progress: Optional[Callable[[int, int, float], None]] = None,
-        cancel: Optional[threading.Event] = None) -> ProcessResult:
+        cancel: Optional[threading.Event] = None,
+        live: Optional[Callable[[dict], None]] = None) -> ProcessResult:
+    """Procesa el tramo. ``live`` recibe de vez en cuando lo último medido, para mostrarlo mientras avanza:
+    ``{"rows": mediciones nuevas, "crop": último recorte, "spots": (x1, y1, x2, y2, válido) en el recorte}``."""
     info = reader.info
     W, H = info.width, info.height
     rx, ry, rw, rh = (int(v) for v in opts.roi)
@@ -231,7 +282,8 @@ def run(reader: VideoReader, opts: ProcessOptions,
             if r_near is None or not r_near["valid"]:
                 r_near = locate_pair(first)  # en todo el cuadro
                 if r_near is not None and r_near["valid"] and opts.track:
-                    notes.append("La estrella estaba lejos de la región elegida: se ubicó en todo el cuadro antes de empezar.")
+                    notes.append(("La estrella estaba lejos de la región elegida: se ubicó en todo el cuadro antes de "
+                                  "empezar.", ()))
             if r_near is not None and r_near["valid"]:
                 if opts.track:
                     cx, cy = r_near["cx"], r_near["cy"]
@@ -254,7 +306,8 @@ def run(reader: VideoReader, opts: ProcessOptions,
                             jit += float(max(np.ptp(mx), np.ptp(my)))  # sin seguimiento, la región debe cubrir la deriva
                         side = roi_size_for(dx, dy, r_spot, jit, (H, W))
                         if side != rw or side != rh:
-                            notes.append(f"La región se ajustó a {side} × {side} px para que quepan los dos spots con margen.")
+                            notes.append(("La región se ajustó a {} × {} px para que quepan los dos spots con margen.",
+                                          (side, side)))
                         if not opts.track:
                             cx, cy = rx + rw / 2.0, ry + rh / 2.0
                         rw = rh = side
@@ -287,8 +340,11 @@ def run(reader: VideoReader, opts: ProcessOptions,
     t0 = time.time()
     cancelled = False
 
-    def flush():
-        nonlocal cfg, lost_chunks
+    live_from = 0  # primera fila que aún no se ha enviado a ``live``
+    live_t = 0.0
+
+    def flush(final: bool = False):
+        nonlocal cfg, lost_chunks, live_from, live_t
         k = len(buf_meta)
         if k == 0:
             return
@@ -312,6 +368,16 @@ def run(reader: VideoReader, opts: ProcessOptions,
         meas["valid"][rows] = d["valid"]
         if d["valid"].sum() < max(2, k // 10):
             lost_chunks += 1
+        if live is not None and (final or time.time() - live_t >= LIVE_EVERY_S):
+            live_t = time.time()
+            end = int(rows[-1]) + 1
+            try:
+                live({"rows": meas[live_from:end].copy(), "crop": np.array(block[k - 1], dtype=np.float32),
+                      "spots": (float(d["x1"][-1]), float(d["y1"][-1]), float(d["x2"][-1]), float(d["y2"][-1]),
+                                bool(d["valid"][-1]))})
+            except Exception:  # la vista en vivo nunca detiene el procesamiento
+                pass
+            live_from = end
         buf_meta.clear()
 
     for idx, frame in reader.iter_frames(start, stop):
@@ -355,14 +421,18 @@ def run(reader: VideoReader, opts: ProcessOptions,
         if progress is not None and (n % 16 == 0 or n == total):
             el = time.time() - t0
             progress(n, total, n / el if el > 0 else 0.0)
-    flush()
+    flush(final=True)
     if sink is not None:
         sink.close()
     meas = meas[:n]
-    if reacquired:
-        notes.append(f"Se perdió la estrella {reacquired} vez/veces y se volvió a encontrar en todo el cuadro.")
-    if lost_chunks:
-        notes.append(f"En {lost_chunks} bloque(s) de {opts.chunk} cuadros casi no se vieron los dos spots.")
+    if reacquired == 1:
+        notes.append(("Se perdió la estrella una vez y se volvió a encontrar en todo el cuadro.", ()))
+    elif reacquired:
+        notes.append(("Se perdió la estrella {} veces y se volvió a encontrar en todo el cuadro.", (reacquired,)))
+    if lost_chunks == 1:
+        notes.append(("En un bloque de {} cuadros casi no se vieron los dos spots.", (opts.chunk,)))
+    elif lost_chunks:
+        notes.append(("En {} bloques de {} cuadros casi no se vieron los dos spots.", (lost_chunks, opts.chunk)))
     return ProcessResult(
         meas=meas, options=used_opts, video=info.to_dict(), n_saved=n_saved,
         elapsed_s=time.time() - t0, cancelled=cancelled, out_dir=opts.out_dir,

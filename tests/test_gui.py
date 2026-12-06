@@ -287,3 +287,160 @@ def test_photo_camera_scale_follows_video_width(app, errors, tmp_path):
     assert "960" in pp.oan_msg.text() and not pp.oan_msg.isHidden()
     w.close()
     assert not errors
+
+
+def _process(w, tmp_path, vid, label_text=""):
+    s = w.session
+    w.page_by_key["video"].open(vid)
+    s.out_dir = str(tmp_path / "salida")
+    s.params.scale_arcsec_px = 1.0
+    w.go("procesar")
+    pg = w.page_by_key["procesar"]
+    pg.start()
+    t0 = time.time()
+    while pg.thread is not None and time.time() - t0 < 120:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert s.result is not None
+    rp = w.page_by_key["resultados"]
+    rp.labelEdit.setText(label_text)
+    rp.save()
+    return pg
+
+
+def test_video_page_first_look_recent_videos_and_live_processing(app, errors, tmp_path):
+    from synthetic import make_video
+
+    vid = str(tmp_path / "estrella.mkv")
+    make_video(vid, n=150, w=480, h=320)
+    w = make_window(tmp_path)
+    w.settings.remove("videos_recientes")  # la configuración de las pruebas es compartida: se empieza sin recientes
+    w.set_mode("analisis")
+    vp = w.page_by_key["video"]
+    assert vp.empty.isVisible() and not vp.recent_card.isVisible()  # sin videos recientes todavía
+    pg = _process(w, tmp_path, vid)
+    assert w.session.look and w.session.look["found"]
+    assert "✓" in vp.look_lbl.text()
+    # Procesar mostró el recorte y el seeing parcial mientras avanzaba, y los deja al terminar
+    w.go("procesar")
+    assert pg.live.isVisible() and pg.live_view.img is not None
+    assert pg.live_vals["n"].text() not in ("", "—") and "″" in pg.live_eps.text()
+    # Otra sesión (otro modo) sin video: la página vacía ofrece el video reciente
+    w.set_mode("educativo")
+    w.go("video")
+    assert vp.recent_card.isVisible()
+    btns = [b for b in vp.recent_card.findChildren(QPushButton) if b.text() == "estrella.mkv"]
+    assert btns
+    btns[0].click()
+    QApplication.processEvents()
+    assert w.session.info is not None and w.session.info.name == "estrella.mkv"
+    assert not errors, errors[0]
+    w.close()
+
+
+def test_history_sorts_by_value_and_opens_the_right_analysis(app, errors, tmp_path, monkeypatch):
+    from synthetic import make_video
+
+    from turbulens.gui import widgets
+    from turbulens.gui.pages import analysis
+
+    a, b = str(tmp_path / "a.mkv"), str(tmp_path / "b.mkv")
+    make_video(a, n=120, w=480, h=320, sigma_l=0.4, sigma_t=0.4)
+    make_video(b, n=120, w=480, h=320, sigma_l=1.2, sigma_t=1.2)
+    w = make_window(tmp_path)
+    w.set_mode("analisis")
+    _process(w, tmp_path, a, "tranquila")
+    _process(w, tmp_path, b, "turbulenta")
+    w.go("historial")
+    hp = w.page_by_key["historial"]
+    t = hp.table
+    assert hp.COLS.index("Seeing (″)") == 3  # el seeing se ve sin desplazar la tabla
+    # Ordenar por seeing (de mayor a menor) y abrir la primera fila: debe abrir «turbulenta» aunque se guardó después
+    t.sortItems(3, Qt.DescendingOrder)
+    assert t.item(0, 2).text() == "turbulenta" and "±" in t.item(0, 3).text()
+    t.selectRow(0)
+    hp._open()
+    assert w.current == "resultados" and w.session.result.video["name"] == "b.mkv"
+    assert w.page_by_key["resultados"].labelEdit.text() == "turbulenta"
+    # Borrar el análisis abierto: vuelve a quedar «sin guardar» (y se pregunta antes de perderlo)
+    w.go("historial")
+    for i in range(t.rowCount()):
+        t.item(i, 0).setCheckState(Qt.Checked if t.item(i, 2).text() == "turbulenta" else Qt.Unchecked)
+    monkeypatch.setattr(analysis, "ask", lambda *a_, **k: True)
+    hp._delete()
+    assert [r["label"] for r in w.session.history.list()] == ["tranquila"]
+    assert w.session.saved_id is None and w.session.unsaved()
+    asked = []
+    monkeypatch.setattr(widgets, "ask_save", lambda *a_, **k: asked.append(1) or "descartar")
+    t.selectRow(0)
+    hp._open()
+    assert asked and w.session.result.video["name"] == "a.mkv"
+    assert not errors, errors[0]
+    w.close()
+
+
+@pytest.mark.parametrize("lang", ["es", "pt"])
+def test_no_page_wider_than_a_1280x720_window(app, errors, tmp_path, lang):
+    """En 1280 × 720 (un portátil común) ninguna página se sale a lo ancho."""
+    import numpy as np
+    from PySide6.QtWidgets import QScrollArea
+    from synthetic import make_video
+
+    from turbulens import i18n
+    from turbulens.core.imageio import write_fits
+    from turbulens.gui.app import MainWindow
+
+    from turbulens.gui import i18n_qt
+
+    i18n_qt.install()  # los textos de la interfaz pasan por la traducción, como al abrir TurbuLENS
+    vid = str(tmp_path / "v.mkv")
+    make_video(vid, n=100, w=480, h=320)
+    i18n.load(lang)
+    try:
+        w = MainWindow(data_root=str(tmp_path / "datos"))
+        w.resize(1280, 720)
+        w.show()
+        wide = []
+
+        def check(name):
+            for _ in range(6):
+                QApplication.processEvents()
+            page = w.pages.currentWidget() if w.root.currentIndex() == 1 else w.root.currentWidget()
+            for sa in page.findChildren(QScrollArea):
+                if sa.isVisible() and sa.horizontalScrollBar().maximum() > 0:
+                    wide.append(name)
+                    break
+
+        w.root.setCurrentIndex(0)
+        check("inicio")
+        fp = str(tmp_path / "c.fits")
+        write_fits(fp, (1000 + np.random.default_rng(1).normal(0, 10, (300, 400))).astype(np.float32), {"EXPTIME": 1.0})
+        for mode in ("analisis", "educativo", "imagenes", "satelite"):
+            w.set_mode(mode)
+            if mode == "analisis":
+                _process(w, tmp_path, vid)
+            if mode == "imagenes":
+                w.page_by_key["img_ver"].open(fp)
+            for k in list(w.nav_buttons):
+                w.go(k)
+                check(f"{mode}/{k}")
+        assert not wide, wide
+        w.close()
+    finally:
+        i18n.load("es")
+    assert not errors, errors[0]
+
+
+def test_lessons_seen_get_a_check_in_the_menu(app, errors, tmp_path):
+    w = make_window(tmp_path)
+    w.set_mode("educativo")
+    assert w.nav_buttons["bienvenida"].text().endswith("✓")  # la primera página ya se está viendo
+    assert not w.nav_buttons["l3"].text().endswith("✓")
+    w.go("l3")
+    assert w.nav_buttons["l3"].text().endswith("✓") and w.nav_buttons["l3"].text().count("✓") == 1
+    w.set_mode("analisis")
+    w.set_mode("educativo")  # al volver al modo se conserva lo visto
+    assert w.nav_buttons["l3"].text().endswith("✓")
+    assert not any(b.text().endswith("✓") for k, b in w.nav_buttons.items() if k in ("video", "historial"))
+    assert not errors, errors[0]
+    w.close()

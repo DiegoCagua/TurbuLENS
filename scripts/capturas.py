@@ -11,6 +11,9 @@ import tempfile
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Configuración propia en una carpeta temporal: las capturas no leen ni cambian la del usuario y siempre
+# empiezan desde cero (por ejemplo, «Parámetros» sin valores guardados).
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="turbulens-capturas-")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))

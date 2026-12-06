@@ -27,7 +27,7 @@ from ...core.writers import FORMATS, estimate_bytes
 from ... import reports
 from ..canvas import RoiCanvas, Timeline, fmt_time, to_qimage
 from ..theme import theme
-from ..widgets import LENGTH_CM, LENGTH_MM, LENGTH_UM, SENSOR_MM, WAVE_NM, DecSpin, UnitSpin, AUTO_NAME_NOTE, ask, ask_text, choose_file, choose_folder, free_base, notify, speed_combo, transport_buttons, Card, ChipGroup, HelpButton, Kpi, button, hbox, label, vbox
+from ..widgets import LENGTH_CM, LENGTH_MM, LENGTH_UM, SENSOR_MM, WAVE_NM, DecSpin, UnitSpin, AUTO_NAME_NOTE, ask, ask_text, choose_file, choose_folder, free_base, notify, speed_combo, transport_buttons, Card, ChipGroup, HelpButton, Kpi, button, hbox, label
 from .base import Page
 from ...i18n import integer, localize_number_text, num, tr
 
@@ -68,6 +68,54 @@ def nav_row(back=None, nxt=None):
 
 
 # =============================================================================
+RECENT_KEY = "videos_recientes"
+RECENT_MAX = 5
+RECORD_TIPS = (
+    "<ul style='margin-left:-16px'>"
+    "<li>Con la máscara puesta, desenfoca un poco el telescopio hasta ver <b>dos puntos</b> pequeños y separados.</li>"
+    "<li>Graba de <b>20 a 60 segundos</b> sin tocar el telescopio.</li>"
+    "<li>Usa la exposición más corta que puedas (<b>1/250 s</b> o menos) y muchos cuadros por segundo: así el video "
+    "congela la turbulencia.</li>"
+    "<li>Si los puntos se ven blancos y planos, la cámara satura: baja la ganancia o la exposición.</li>"
+    "<li>Si tu cámara lo permite, graba sin compresión (SER o AVI sin pérdida).</li></ul>")
+
+
+def recent_videos(settings) -> list[str]:
+    """Videos abiertos hace poco que todavía existen (el más reciente primero)."""
+    raw = settings.value(RECENT_KEY, "") or ""
+    items = raw if isinstance(raw, list) else str(raw).split("\n")
+    return [p for p in items if p and os.path.isfile(p)][:RECENT_MAX]
+
+
+def remember_video(settings, path: str) -> None:
+    raw = settings.value(RECENT_KEY, "") or ""
+    items = raw if isinstance(raw, list) else str(raw).split("\n")
+    norm = os.path.normcase(os.path.abspath(path))
+    items = [path] + [p for p in items if p and os.path.normcase(os.path.abspath(p)) != norm]
+    settings.setValue(RECENT_KEY, "\n".join(items[:12]))
+
+
+def look_message(look: dict, pal: dict) -> str:
+    """Lo que dice el primer cuadro del video, en una o dos frases con color."""
+    if not look:
+        return ""
+    if not look.get("found"):
+        return (f"<b style='color:{pal['warn']}'>⚠ " + tr("No se ve la imagen doble en el primer cuadro.") + "</b> "
+                + tr("Puede que el video empiece sin la estrella o que esté demasiado desenfocado. En «Recorte y tramo» "
+                     "busca un cuadro donde se vean los dos puntos."))
+    if look.get("saturated"):
+        return (f"<b style='color:{pal['warn']}'>⚠ " + tr("La estrella satura la cámara.") + "</b> "
+                + tr("Algunos píxeles llegan al máximo ({}): los centroides pierden precisión. Si puedes, graba con "
+                     "menos ganancia o exposición.").format(miles(look.get("full", 0))))
+    snr = look.get("snr", float("nan"))
+    if math.isfinite(snr) and snr < 20:
+        return (f"<b style='color:{pal['warn']}'>⚠ " + tr("La estrella se ve débil") + "</b> "
+                + tr("(señal/ruido ≈ {}). La medición será más ruidosa; si puedes, sube la ganancia.").format(fnum(snr, 0)))
+    return (f"<b style='color:{pal['good']}'>✓ " + tr("Se ve la imagen doble.") + "</b> "
+            + tr("Separación entre los dos puntos ≈ {} px; señal/ruido ≈ {}.").format(fnum(look.get("sep"), 1),
+                                                                                     fnum(snr, 0)))
+
+
 class VideoPage(Page):
     title = "Cargar video"
     subtitle = "MOV, MP4, AVI, MKV, WMV, MTS, WebM, SER, FITS y muchos más formatos"
@@ -78,23 +126,48 @@ class VideoPage(Page):
         self.lay.addWidget(self.edu_tip(
             "<b>¿Qué vas a hacer?</b> Un video es una serie de fotos muy rápidas («cuadros»). "
             "La app mide cada cuadro por separado y después usa estadística para resumir miles de mediciones en un número: el seeing."))
-        self.drop = button("Suelta tu video aquí\no haz clic para buscarlo en tu computador", "drop", self.pick)
-        self.drop.setMinimumHeight(230)
-        note = label("El video no se copia: se lee directamente desde su carpeta.", "muted")
+        from ..widgets import DropZone
+
+        self.drop = DropZone("Suelta tu video aquí", "o haz clic para buscarlo en tu computador",
+                             "El video no se copia: se lee directamente desde su carpeta.")
+        self.drop.clicked.connect(self.pick)
+        self.recent_card = Card("Videos recientes")
+        self.recent_lay = QVBoxLayout()
+        self.recent_lay.setSpacing(6)
+        self.recent_card.add(self.recent_lay)
+        self.recent_card.lay.addStretch(1)
+        tips = Card("Consejos para grabar")
+        tips.add(label(RECORD_TIPS, wrap=True, rich=True))
+        tips.lay.addStretch(1)
+        below = QHBoxLayout()
+        below.setSpacing(16)
+        below.addWidget(self.recent_card, 3)
+        below.addWidget(tips, 2)
         self.empty = QWidget()
         self.empty.setObjectName("transparent")
-        self.empty.setLayout(vbox(self.drop, hbox(note, "stretch")))
+        el = QVBoxLayout(self.empty)
+        el.setContentsMargins(0, 0, 0, 0)
+        el.setSpacing(16)
+        el.addWidget(self.drop)
+        el.addLayout(below)
 
         self.preview = QLabel()
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(420, 236)
-        self.preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        # Sin depender del tamaño de la imagen puesta: si no, cada imagen nueva agrandaría el recuadro.
+        self.preview.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.preview.setStyleSheet("background: #000; border-radius: 12px;")
+        self.preview.installEventFilter(self)  # la imagen se vuelve a escalar cada vez que cambia el tamaño del recuadro
         self.info_card = Card("Información del video")
         self.info_grid = QGridLayout()
         self.info_grid.setHorizontalSpacing(16)
         self.info_grid.setVerticalSpacing(6)
         self.info_card.add(self.info_grid)
+        self.look_box = Card(kind="soft", margins=(12, 10, 12, 10))
+        self.look_lbl = label("", wrap=True, rich=True)
+        self.look_box.add(label("Primer vistazo", "small"), self.look_lbl)
+        self.info_card.add(self.look_box)
+        self.info_card.lay.addStretch(1)
         self.info_card.add(hbox(button("Cambiar video", slot=self.pick), "stretch",
                                 button("Siguiente: recorte y tramo →", "primary", slot=lambda: self.main.go("region"))))
         self.info_card.setMinimumWidth(320)
@@ -112,8 +185,14 @@ class VideoPage(Page):
     def dragEnterEvent(self, ev):
         if ev.mimeData().hasUrls():
             ev.acceptProposedAction()
+            self.drop.set_active(True)
+
+    def dragLeaveEvent(self, ev):
+        self.drop.set_active(False)
+        super().dragLeaveEvent(ev)
 
     def dropEvent(self, ev):
+        self.drop.set_active(False)
         urls = ev.mimeData().urls()
         if urls:
             self.open(urls[0].toLocalFile())
@@ -134,15 +213,44 @@ class VideoPage(Page):
             notify(self, "No se pudo abrir el video", str(exc), "warning")
             return
         QApplication.restoreOverrideCursor()
+        remember_video(self.main.settings, path)
         self.refresh()
+
+    def _fill_recent(self):
+        while self.recent_lay.count():
+            it = self.recent_lay.takeAt(0)
+            if it.widget():
+                it.widget().hide()
+                it.widget().deleteLater()
+            elif it.layout():
+                while it.layout().count():
+                    w = it.layout().takeAt(0).widget()
+                    if w:
+                        w.hide()
+                        w.deleteLater()
+        paths = recent_videos(self.main.settings)
+        self.recent_card.setVisible(bool(paths))
+        for path in paths:
+            try:
+                st = os.stat(path)
+                meta = f"{human_bytes(st.st_size)} · {time.strftime('%Y-%m-%d', time.localtime(st.st_mtime))}"
+            except OSError:
+                meta = ""
+            b = button(os.path.basename(path), "recent", slot=lambda *_, p=path: self.open(p), tip=path)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            self.recent_lay.addLayout(hbox(b, 1, label(meta, "small")))
 
     def refresh(self):
         has = self.s.info is not None
         self.empty.setVisible(not has)
         self.loaded.setVisible(has)
         if not has:
+            self._fill_recent()
             return
         i = self.s.info
+        self._pal_name = theme.pal["name"]
+        self.look_lbl.setText(look_message(getattr(self.s, "look", None), theme.pal))
+        self.look_box.setVisible(bool(getattr(self.s, "look", None)))
         if getattr(self, "_shown_info", None) is i:
             self._show_preview()
             return
@@ -164,17 +272,67 @@ class VideoPage(Page):
             self.info_grid.addWidget(lv, r, 1)
         self._show_preview()
 
+    def on_theme(self, pal):
+        if self.s.info is not None and getattr(self, "_pal_name", None) != pal["name"]:
+            self._pal_name = pal["name"]
+            self.look_lbl.setText(look_message(getattr(self.s, "look", None), pal))
+            self._show_preview()
+
     def _show_preview(self):
         arr = self.s.frame_image(0)
         if arr is None:
             return
-        pm = QPixmap.fromImage(to_qimage(arr))
-        self.preview.setPixmap(pm.scaled(self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        pm = QPixmap.fromImage(to_qimage(arr)).scaled(self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        look = getattr(self.s, "look", None)
+        if look and look.get("found") and pm.width() > 0:
+            pm = self._mark_pair(pm, arr, look)
+        self.preview.setPixmap(pm)
 
-    def resizeEvent(self, ev):
-        super().resizeEvent(ev)
-        if self.s.info is not None:
-            self._show_preview()
+    def _mark_pair(self, pm: QPixmap, arr, look: dict) -> QPixmap:
+        """Un anillo sobre la imagen doble y, en la esquina, la estrella ampliada."""
+        from PySide6.QtCore import QPointF, QRectF
+        from PySide6.QtGui import QColor, QPainter, QPen
+
+        H, W = arr.shape[:2]
+        k = pm.width() / W
+        pal = theme.pal
+        cx, cy, sep, rad = look["cx"], look["cy"], look.get("sep") or 0.0, max(look.get("r") or 1.0, 1.0)
+        half = int(max(10, sep / 2 + 4 * rad + 4))
+        x0, x1 = max(0, int(cx) - half), min(W, int(cx) + half + 1)
+        y0, y1 = max(0, int(cy) - half), min(H, int(cy) + half + 1)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        ring = max(9.0, (sep / 2 + 3 * rad) * k)
+        p.setPen(QPen(QColor(pal["accent"]), 2))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(QPointF(cx * k, cy * k), ring, ring)
+        crop = arr[y0:y1, x0:x1]
+        if crop.size >= 16:
+            side = int(min(160, 0.45 * pm.height(), 0.45 * pm.width()))
+            if side >= 60:
+                img = to_qimage(crop).scaled(side, side, Qt.KeepAspectRatio, Qt.FastTransformation)
+                box = QRectF(pm.width() - img.width() - 10, pm.height() - img.height() - 10, img.width(), img.height())
+                p.drawImage(box.topLeft(), img)
+                p.setPen(QPen(QColor(pal["accent"]), 2))
+                p.drawRoundedRect(box.adjusted(-1, -1, 1, 1), 4, 4)
+                p.setPen(QColor("#FFFFFF"))
+                f = p.font()
+                f.setPixelSize(11)
+                f.setBold(True)
+                p.setFont(f)
+                p.drawText(box.adjusted(6, 4, -6, -4), Qt.AlignLeft | Qt.AlignTop,
+                           "× " + num(img.width() / max(1, crop.shape[1]), 0))
+        p.end()
+        return pm
+
+    def eventFilter(self, obj, ev):
+        from PySide6.QtCore import QEvent
+
+        if obj is self.preview and ev.type() == QEvent.Resize and self.s.info is not None:
+            if getattr(self, "_preview_size", None) != self.preview.size():
+                self._preview_size = self.preview.size()
+                QTimer.singleShot(0, self._show_preview)
+        return super().eventFilter(obj, ev)
 
 
 # =============================================================================
@@ -735,7 +893,7 @@ class ParamsPage(Page):
         self.cam = QComboBox()
         self._fill_cameras()
         self.cam.activated.connect(self._camera)
-        self.cam_kind = ChipGroup([("foto", "Cámara de fotos o celular"), ("astro", "Cámara astronómica")])
+        self.cam_kind = ChipGroup([("foto", "Cámara de fotos o celular"), ("astro", "Cámara astronómica")], wrap=True)
         self.cam_kind.set_value("foto")
         self.cam_kind.changed.connect(self._calc)
         self.pix = UnitSpin(LENGTH_UM, 0.5, 50, 3.91, "µm", width=86, settings_key="pixel")
@@ -782,7 +940,7 @@ class ParamsPage(Page):
         self.save_on.setChecked(True)
         self.save_on.toggled.connect(self._changed)
         self.fmt = ChipGroup([("PNG", "PNG · recomendado"), ("TIFF", "TIFF 16 bits"), ("JPG", "JPG"),
-                              ("NPY", "NumPy"), ("FITS", "FITS")])
+                              ("NPY", "NumPy"), ("FITS", "FITS")], wrap=True)
         self.fmt.set_value("PNG")
         self.fmt.changed.connect(self._changed)
         self.every = QSpinBox()
@@ -1205,6 +1363,7 @@ class ParamsPage(Page):
 # =============================================================================
 class Worker(QObject):
     progress = Signal(int, int, float)
+    live = Signal(object)
     done = Signal(object)
     failed = Signal(str)
 
@@ -1217,7 +1376,7 @@ class Worker(QObject):
     def run(self):
         try:
             res = pipeline.run(self.reader, self.opts, progress=lambda a, b, f: self.progress.emit(a, b, f),
-                               cancel=self.cancel)
+                               cancel=self.cancel, live=self.live.emit)
             self.done.emit(res)
         except Exception as exc:  # pragma: no cover
             import traceback
@@ -1263,6 +1422,7 @@ class ProcessPage(Page):
                                  "recalcularon con los valores nuevos.", wrap=True, rich=True),
                            hbox(button("Ver resultados actualizados →", "primary", lambda: self.main.go("resultados")), "stretch"))
         run.add(self.state, self.bar, self.detail, hbox(self.start_b, self.cancel_b, self.res_b, "stretch"))
+        run.add(self._live_panel())
         run.lay.addStretch(1)
         self.lay.addWidget(self.scale_warn)
         self.lay.addWidget(self.done_info)
@@ -1270,16 +1430,131 @@ class ProcessPage(Page):
         self.sum_grid = QGridLayout()
         self.sum_grid.setVerticalSpacing(6)
         self.sumc.add(self.sum_grid)
+        self.sumc.lay.addStretch(1)
         self.sumc.setMinimumWidth(300)
         row.addWidget(run, 3)
-        row.addWidget(self.sumc, 2)
+        row.addWidget(self.sumc, 2, Qt.AlignTop)
         self.lay.addLayout(row)
         self.lay.addStretch(1)
         self.thread = None
         self.worker = None
+        self._live_res = None
+
+    def _live_panel(self) -> QWidget:
+        """Lo que se está midiendo, mientras se procesa: el recorte con los dos centroides y el seeing parcial."""
+        from ..centroids import CentroidView
+        from ..widgets import Sparkline
+
+        self.live = QWidget()
+        self.live.setObjectName("transparent")
+        row = QHBoxLayout(self.live)
+        row.setContentsMargins(0, 8, 0, 0)
+        row.setSpacing(16)
+        self.live_view = CentroidView()
+        self.live_view.setFixedSize(240, 240)
+        row.addWidget(self.live_view, 0, Qt.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(4)
+        self.live_title = label("Seeing parcial", "small")
+        self.live_eps = label("—", "kpiAccent")
+        self.live_eps_note = label("", "small", wrap=True)
+        col.addWidget(self.live_title)
+        col.addWidget(self.live_eps)
+        col.addWidget(self.live_eps_note)
+        g = QGridLayout()
+        g.setHorizontalSpacing(12)
+        g.setVerticalSpacing(4)
+        self.live_vals = {}
+        for r, (k, t) in enumerate((("n", "Cuadros medidos"), ("det", "Con los dos puntos"), ("sep", "Separación"))):
+            g.addWidget(label(t, "muted"), r, 0)
+            v = label("—", "mono")
+            g.addWidget(v, r, 1)
+            self.live_vals[k] = v
+        g.setColumnStretch(1, 1)
+        col.addSpacing(6)
+        col.addLayout(g)
+        col.addSpacing(6)
+        self.live_spark = Sparkline(height=70)
+        col.addWidget(self.live_spark)
+        col.addStretch(1)
+        row.addLayout(col, 3)
+        self.live.setVisible(False)
+        return self.live
+
+    def _live_reset(self):
+        self._live_rows = []
+        self._live_n = self._live_nv = 0
+        self._live_t1, self._live_t2 = [], []
+        self._live_stats_t = 0.0
+        self.live_eps.setText("—")
+        self.live_eps_note.setText(tr("Se calcula con lo que va medido; el valor final sale al terminar."))
+        for v in self.live_vals.values():
+            v.setText("—")
+        self.live_spark.set_values(None)
+        self.live_view.img = None
+        self.live_view.update()
+
+    def _live(self, d):
+        """Llega un bloque recién medido desde el hilo de procesamiento."""
+        if self.thread is None:
+            return
+        rows = d.get("rows")
+        if rows is not None and rows.size:
+            self._live_rows.append(rows)
+            # Los contadores siguen al cuadro que se ve; el seeing parcial se recalcula dos veces por segundo.
+            self._live_n += int(rows.size)
+            self._live_nv += int(rows["valid"].sum())
+            self.live_vals["n"].setText(miles(self._live_n))
+            self.live_vals["det"].setText(f"{fnum(100.0 * self._live_nv / max(1, self._live_n), 1)} %")
+        x1, y1, x2, y2, ok = d.get("spots", (0, 0, 0, 0, False))
+        if ok:
+            # Mismo color para el mismo punto aunque el detector los intercambie
+            if self._live_t1 and math.dist((x1, y1), self._live_t1[-1]) > math.dist((x1, y1), self._live_t2[-1]):
+                x1, y1, x2, y2 = x2, y2, x1, y1
+            self._live_t1 = (self._live_t1 + [(x1, y1)])[-16:]
+            self._live_t2 = (self._live_t2 + [(x2, y2)])[-16:]
+        frame = int(rows["frame"][-1]) if rows is not None and rows.size else 0
+        self.live_view.set_frame(d["crop"], (x1, y1), (x2, y2), ok, self._live_t1[:-1], self._live_t2[:-1],
+                                 tr("cuadro {}").format(miles(frame)))
+        now = time.monotonic()
+        if now - self._live_stats_t >= 0.5:
+            self._live_stats_t = now
+            self._live_stats()
+
+    def _live_stats(self):
+        if not self._live_rows:
+            return
+        rows = np.concatenate(self._live_rows) if len(self._live_rows) > 1 else self._live_rows[0]
+        self._live_rows = [rows]
+        n = int(rows.size)
+        valid = rows["valid"].astype(bool)
+        nv = int(valid.sum())
+        self.live_vals["n"].setText(miles(n))
+        self.live_vals["det"].setText(f"{fnum(100.0 * nv / max(1, n), 1)} %")
+        sep = np.hypot(rows["x2"] - rows["x1"], rows["y2"] - rows["y1"])[valid]
+        if sep.size:
+            self.live_vals["sep"].setText(f"{fnum(float(np.mean(sep)), 2)} px · σ {fnum(float(np.std(sep)), 3)}")
+            self.live_spark.set_values(sep[-400:], tr("Separación en los últimos cuadros (px)"))
+        sess = getattr(self, "_session", None)
+        if sess is None or nv < 30:
+            return
+        from ...core.dimm import analyze
+
+        try:
+            d = analyze(rows, sess.params)
+        except Exception:
+            return
+        if math.isfinite(d.eps):
+            self.live_eps.setText(fnum(d.eps, 2, "″") + (f" <span style='font-size:15px'>± {fnum(d.eps_err, 2)}</span>"
+                                                          if math.isfinite(d.eps_err) else ""))
+            self.live_eps_note.setText(tr("Con {} cuadros; el valor final sale al terminar.").format(miles(d.n_used)))
+        elif not sess.params.scale_arcsec_px:
+            self.live_eps.setText("—")
+            self.live_eps_note.setText(tr("Sin escala de placa no hay seeing: se mide solo en píxeles."))
 
     def refresh(self):
         s = self.s
+        self.live.setVisible(self.thread is not None or (s.result is not None and s.result is self._live_res))
         while self.sum_grid.count():
             it = self.sum_grid.takeAt(0)
             if it.widget():
@@ -1367,6 +1642,7 @@ class ProcessPage(Page):
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
         self.worker.progress.connect(self._progress)
+        self.worker.live.connect(self._live)
         self.worker.done.connect(self._done)
         self.worker.failed.connect(self._failed)
         self._reader = reader
@@ -1376,6 +1652,8 @@ class ProcessPage(Page):
         self.res_b.setVisible(False)
         self.state.setText("Procesando…")
         self.bar.setValue(0)
+        self._live_reset()
+        self.live.setVisible(True)
         self.main.set_busy(True)
         self.thread.start()
 
@@ -1401,6 +1679,8 @@ class ProcessPage(Page):
     def _done(self, res):
         sess = self._session
         self._finish_thread()
+        self._live_stats()
+        self._live_res = res
         if res.cancelled:
             self.state.setText("Cancelado")
             self.detail.setText(tr("Se alcanzaron a medir {} cuadros.").format(miles(res.meas.size)))
@@ -1411,7 +1691,7 @@ class ProcessPage(Page):
             self.bar.setValue(1000)
             self.detail.setText(tr("{} cuadros en {} s · {} imágenes guardadas").format(
                 miles(res.meas.size), fnum(res.elapsed_s, 1), miles(res.n_saved))
-                + (" · " + " ".join(tr(n) for n in res.notes) if res.notes else ""))
+                + (" · " + " ".join(pipeline.note_text(n, tr) for n in res.notes) if res.notes else ""))
         sess.set_result(res)
         self.res_b.setVisible(True)
         if not res.cancelled and sess is self.s:
@@ -1419,6 +1699,7 @@ class ProcessPage(Page):
 
     def _failed(self, msg):
         self._finish_thread()
+        self.live.setVisible(False)
         self.state.setText("Ocurrió un error")
         notify(self, "Error al procesar", msg, "error")
 
@@ -1592,7 +1873,10 @@ class ResultsPage(Page):
         k.setSpacing(12)
         self.k_eps = Kpi("Seeing estimado", accent=True, help_text=(
             "<b>Seeing (ε)</b>: el tamaño angular con que la turbulencia «borronea» una estrella, en segundos de arco (″). "
-            "Es el promedio de los valores longitudinal y transversal. ≈1″ excelente, 2–3″ aceptable, más de 3″ muy turbulento."))
+            "Es el promedio de los valores longitudinal y transversal. ≈1″ excelente, 2–3″ aceptable, más de 3″ muy turbulento."
+            "<br><br>El número pequeño (<b>±</b>) es la incertidumbre estadística (1 σ): cuánto cambiaría el valor con otro "
+            "tramo igual de largo del mismo cielo. Crece si hay pocos cuadros o si los cuadros seguidos se parecen mucho. "
+            "No incluye errores de la escala de placa ni del tiempo de exposición."))
         self.k_l = Kpi("Seeing longitudinal", help_text="Calculado con la varianza del movimiento <b>a lo largo</b> de la línea que une los dos orificios.")
         self.k_t = Kpi("Seeing transversal", help_text="Calculado con la varianza del movimiento <b>perpendicular</b> a la línea que une los orificios. Debe parecerse al longitudinal.")
         self.k_r0 = Kpi("Parámetro de Fried r0", help_text="Diámetro de una «celda» de aire en la que la turbulencia casi no deforma la luz. Más grande = mejor cielo.")
@@ -1683,12 +1967,14 @@ class ResultsPage(Page):
         pal = theme.pal
         q = quality_label(d.eps)
         qcol = pal["good"] if q == "Excelente" else (pal["warn"] if q == "Aceptable" else (pal["bad"] if q == "Muy turbulento" else pal["muted"]))
-        self.k_eps.set(fnum(d.eps, 2, "″"), q, qcol)
+        err = (f" <span style='font-size:16px'>± {fnum(d.eps_err, 2)}</span>"
+               if math.isfinite(getattr(d, "eps_err", float("nan"))) else "")
+        self.k_eps.set(fnum(d.eps, 2, "″") + err, q, qcol)
         self.k_l.set(fnum(d.eps_l, 2, "″"), f"σ = {fnum(d.sigma_l_px, 3)} px")
         self.k_t.set(fnum(d.eps_t, 2, "″"), f"σ = {fnum(d.sigma_t_px, 3)} px")
         self.k_r0.set(fnum(d.r0_cm, 1, " cm"), "")
         sc = s.params.scale_arcsec_px
-        self.k_sep.set(fnum(d.mean_sep_px, 2, " px"), tr("σ = {} px · = {}″ en el cielo").format(
+        self.k_sep.set(fnum(d.mean_sep_px, 2, " px"), tr("σ = {} px · {}″ en el cielo").format(
             fnum(d.std_sep_px, 3), fnum(d.mean_sep_px * sc, 2)) if sc else tr("σ = {} px").format(fnum(d.std_sep_px, 3)))
         self.k_sd.set(fnum(d.eps_exp, 2, "″"), tr("r₁ entre cuadros seguidos = {}").format(fnum(d.corr_lag1, 2)))
         pct = 100 * d.n_used / max(1, d.n_frames)
@@ -1696,12 +1982,12 @@ class ResultsPage(Page):
         self.k_z.set(fnum(d.eps_zenith, 2, "″"), tr("masa de aire {}").format(fnum(d.airmass, 2)) if math.isfinite(d.airmass) else "indica la altura en Parámetros")
         notes = []
         if not sc:
-            notes.append("<b>Falta la escala de placa:</b> ingrésala en Parámetros para obtener el seeing en segundos de arco. "
-                         "El resultado se recalcula al instante, sin volver a procesar.")
+            notes.append(tr("<b>Falta la escala de placa:</b> ingrésala en Parámetros para obtener el seeing en segundos de "
+                            "arco. El resultado se recalcula al instante, sin volver a procesar."))
         if r.notes:
-            notes += [tr(n) for n in r.notes]
+            notes += [pipeline.note_text(n, tr) for n in r.notes]
         if r.cancelled:
-            notes.append("El procesamiento se canceló: estos resultados son parciales.")
+            notes.append(tr("El procesamiento se canceló: estos resultados son parciales."))
         if not reports.has_data(d):
             notes.insert(0, tr("<b>No se detectaron los dos puntos de la estrella</b> ({} cuadros válidos de {}). Las gráficas "
                                "quedan vacías. Revisa en «Recorte y tramo» que el recuadro contenga la imagen doble y que el "
@@ -1771,11 +2057,28 @@ class ResultsPage(Page):
 
 
 # =============================================================================
+class _SortItem(QTableWidgetItem):
+    """Celda que se ordena por un valor propio (números, fechas) y no por el texto que se ve («1,10″»)."""
+
+    def __lt__(self, other):
+        a, b = self.data(Qt.UserRole + 1), other.data(Qt.UserRole + 1)
+        if a is None and b is None:
+            return super().__lt__(other)
+        if a is None or b is None:
+            return b is None  # las celdas sin valor quedan al final
+        try:
+            return a < b
+        except TypeError:
+            return str(a) < str(b)
+
+
 class HistoryPage(Page):
     title = "Historial"
     subtitle = ""
 
-    COLS = ["", "#", "Guardado", "Modo", "Etiqueta", "Video", "Tramo", "Cuadros", "σ (px)", "Seeing (″)", "Escala (″/px)", "Notas"]
+    # Lo que más se compara (etiqueta y seeing) va primero; el detalle, a la derecha.
+    COLS = ["", "#", "Etiqueta", "Seeing (″)", "Corregido (″)", "r0 (cm)", "Guardado", "Video", "Tramo", "Cuadros",
+            "σ (px)", "Escala (″/px)", "Modo", "Notas"]
 
     def __init__(self, main):
         super().__init__(main)
@@ -1784,11 +2087,15 @@ class HistoryPage(Page):
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSortIndicatorShown(True)
+        self.table.setToolTip(tr("Doble clic en un análisis para abrirlo en Resultados. Clic en un título para ordenar."))
         self.table.setMinimumHeight(220)
         self.table.itemChanged.connect(lambda *_: self._chart())
+        self.table.itemDoubleClicked.connect(lambda *_: self._open())
         self.empty = Card()
         self.empty.add(label("Aún no hay análisis guardados", "h2"),
                        label("En Resultados pulsa «Guardar en historial». Guarda varios tramos, noches o escalas para compararlos.",
@@ -1799,9 +2106,13 @@ class HistoryPage(Page):
         c = QVBoxLayout(self.content)
         c.setContentsMargins(0, 0, 0, 0)
         c.setSpacing(12)
-        c.addLayout(hbox(button("Seleccionar todo", slot=self._all), button("Abrir en Resultados", slot=self._open),
-                         button("Etiqueta y notas…", slot=self._notes), button("Eliminar seleccionados", slot=self._delete),
-                         "stretch"))
+        self.open_b = button("Abrir en Resultados", "primary", self._open,
+                             tip="Abre el análisis marcado en la tabla (también con doble clic)")
+        self.notes_b = button("Etiqueta y notas…", slot=self._notes)
+        c.addLayout(hbox(self.open_b, self.notes_b, button("Seleccionar todo", slot=self._all),
+                         button("Eliminar seleccionados", slot=self._delete), "stretch"))
+        c.addWidget(label("Las casillas eligen qué análisis se comparan en la gráfica, se exportan o se eliminan; la "
+                          "fila marcada es la que se abre o se edita.", "small", wrap=True))
         row = QHBoxLayout()
         row.setSpacing(12)
         row.addWidget(self.table, 3)
@@ -1815,6 +2126,7 @@ class HistoryPage(Page):
         self.lay.addWidget(self.content)
         self.lay.addStretch(1)
         self._rows = []
+        self._by_id = {}
 
     def refresh(self):
         s = self.s
@@ -1822,37 +2134,97 @@ class HistoryPage(Page):
         self.sub.setText("Compara noches y épocas del año (es el mismo en los modos medición y educativo).")
         self.sub.setVisible(True)
         self._rows = s.history.list()
+        self._by_id = {int(r["id"]): r for r in self._rows}
         has = bool(self._rows)
         self.empty.setVisible(not has)
         self.content.setVisible(has)
+        # Al volver a llenar la tabla se conservan las casillas y el orden que eligió el usuario.
+        prev_unchecked = getattr(self, "_unchecked", set())
+        hdr = self.table.horizontalHeader()
+        sort_col, sort_ord = hdr.sortIndicatorSection(), hdr.sortIndicatorOrder()
+        self.table.setSortingEnabled(False)
         self.table.blockSignals(True)
+        self.table.clearContents()
         self.table.setRowCount(len(self._rows))
         for i, r in enumerate(self._rows):
-            chk = QTableWidgetItem()
-            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-            chk.setCheckState(Qt.Checked)
+            rid = int(r["id"])
+            chk = _SortItem()
+            chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+            chk.setCheckState(Qt.Unchecked if rid in prev_unchecked else Qt.Checked)
+            chk.setData(Qt.UserRole, rid)
+            chk.setData(Qt.UserRole + 1, 0 if rid in prev_unchecked else 1)
             self.table.setItem(i, 0, chk)
             fps = r.get("fps") or 30
             modo = {"analisis": tr("Medición"), "educativo": tr("Educativo")}.get(r.get("modo") or "", "—")
-            vals = [str(r["id"]), r.get("created") or "", modo, r.get("label") or "", r.get("video_name") or "",
-                    f"{fmt_time((r.get('start') or 0) / fps)}–{fmt_time((r.get('stop') or 0) / fps)}",
-                    miles(r.get("n_used") or 0), fnum(r.get("std_sep_px"), 3), fnum(r.get("eps"), 2),
-                    fnum(r.get("scale"), 3), r.get("notes") or ""]
-            for j, v in enumerate(vals, start=1):
-                self.table.setItem(i, j, QTableWidgetItem(v))
+            start, stop = (r.get("start") or 0), (r.get("stop") or 0)
+            eps, err = r.get("eps"), r.get("eps_err")
+            seeing = fnum(eps, 2) + (f" ± {fnum(err, 2)}" if isinstance(err, (int, float)) and math.isfinite(err) else "")
+            cells = [(str(rid), rid), (r.get("label") or "", (r.get("label") or "").lower()), (seeing, eps),
+                     (fnum(r.get("eps_exp"), 2), r.get("eps_exp")), (fnum(r.get("r0_cm"), 1), r.get("r0_cm")),
+                     (r.get("created") or "", r.get("created") or ""), (r.get("video_name") or "", (r.get("video_name") or "").lower()),
+                     (f"{fmt_time(start / fps)}–{fmt_time(stop / fps)}", start / fps),
+                     (miles(r.get("n_used") or 0), r.get("n_used") or 0), (fnum(r.get("std_sep_px"), 3), r.get("std_sep_px")),
+                     (fnum(r.get("scale"), 3), r.get("scale")), (modo, modo), (r.get("notes") or "", (r.get("notes") or "").lower())]
+            for j, (text, key) in enumerate(cells, start=1):
+                it = _SortItem(text)
+                if isinstance(key, float) and not math.isfinite(key):
+                    key = None
+                it.setData(Qt.UserRole + 1, key)
+                if j in (1, 3, 4, 5, 9, 10, 11):
+                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if j == 3:
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                if j == 7:
+                    it.setToolTip(r.get("video_path") or "")
+                if j == 13 and text:
+                    it.setToolTip(text)
+                self.table.setItem(i, j, it)
         self.table.blockSignals(False)
+        self.table.setSortingEnabled(True)
+        if 0 <= sort_col < len(self.COLS) and getattr(self, "_sorted_once", False):
+            self.table.sortItems(sort_col, sort_ord)
+        else:
+            self.table.sortItems(1, Qt.DescendingOrder)  # el más reciente primero
+            self._sorted_once = True
         self._chart()
 
+    def _row_id(self, i: int):
+        it = self.table.item(i, 0)
+        return it.data(Qt.UserRole) if it is not None else None
+
     def _selected(self) -> list[dict]:
+        """Análisis con la casilla marcada, en el orden de la tabla."""
         out = []
-        for i, r in enumerate(self._rows):
+        unchecked = set()
+        for i in range(self.table.rowCount()):
             it = self.table.item(i, 0)
-            if it is not None and it.checkState() == Qt.Checked:
-                out.append(r)
+            rid = self._row_id(i)
+            if it is None or rid not in self._by_id:
+                continue
+            if it.checkState() == Qt.Checked:
+                out.append(self._by_id[rid])
+            else:
+                unchecked.add(rid)
+        self._unchecked = unchecked
         return out
 
     def _chart(self):
         sel = self._selected()
+        # El orden por la casilla sigue a lo que está marcado. Sin señales (si no, cada cambio volvería a llamar a
+        # _chart) y sin ordenar mientras tanto (las filas no deben moverse a mitad del recorrido).
+        sorting = self.table.isSortingEnabled()
+        self.table.setSortingEnabled(False)
+        self.table.blockSignals(True)
+        for i in range(self.table.rowCount()):
+            it = self.table.item(i, 0)
+            if it is not None:
+                it.setData(Qt.UserRole + 1, 1 if it.checkState() == Qt.Checked else 0)
+        self.table.blockSignals(False)
+        self.table.setSortingEnabled(sorting)
+        # La gráfica va en el orden en que se guardaron (de izquierda a derecha, el más antiguo primero).
+        sel = sorted(sel, key=lambda r: int(r["id"]), reverse=True)
         specs = reports.history_charts(sel) if sel else []
         self.chart.set_spec(specs[0] if specs else charts.ChartSpec(title="Selecciona análisis para compararlos"))
         self.chart.set_palette(theme.pal)
@@ -1864,26 +2236,42 @@ class HistoryPage(Page):
         sel = self._selected()
         st = Qt.Unchecked if len(sel) == len(self._rows) else Qt.Checked
         self.table.blockSignals(True)
-        for i in range(len(self._rows)):
+        for i in range(self.table.rowCount()):
             self.table.item(i, 0).setCheckState(st)
         self.table.blockSignals(False)
         self._chart()
 
+    def _current_marked(self):
+        rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+        if rows:
+            return self._by_id.get(self._row_id(rows[0].row()))
+        return None
+
     def _current(self):
+        r = self._current_marked()
+        if r is not None:
+            return r
         i = self.table.currentRow()
-        return self._rows[i] if 0 <= i < len(self._rows) else (self._selected() or [None])[0]
+        if 0 <= i < self.table.rowCount() and self._row_id(i) in self._by_id:
+            return self._by_id[self._row_id(i)]
+        return (self._selected() or [None])[0]
 
     def _open(self):
         r = self._current()
         if not r:
             return
-        arrs = self.s.history.load_arrays(r["id"])
+        s = self.s
+        if s.saved_id == r["id"] and s.result is not None:
+            self.main.go("resultados")  # ya está abierto
+            return
+        if not self.main.keep_unsaved(s, "antes de abrir otro análisis"):
+            return
+        arrs = s.history.load_arrays(r["id"])
         if not arrs or "mediciones" not in arrs:
             notify(self, "Historial", "No se encontraron las mediciones por cuadro de este análisis.")
             return
         import json
 
-        s = self.s
         meas = arrs["mediciones"]
         roi = json.loads(r["roi"]) if r.get("roi") else [0, 0, 64, 64]
         opts = pipeline.ProcessOptions(roi=tuple(roi), start=int(r.get("start") or 0), stop=int(r.get("stop") or 0),
@@ -1901,6 +2289,9 @@ class HistoryPage(Page):
         s.result = res
         s.reanalyze()
         s.saved_id = r["id"]
+        res_page = self.main.page_by_key.get("resultados")
+        if res_page is not None:
+            res_page.labelEdit.setText(r.get("label") or "")
         self.main.go("resultados")
 
     def _notes(self):
@@ -1920,10 +2311,22 @@ class HistoryPage(Page):
         sel = self._selected()
         if not sel:
             return
-        if not ask(self, "Eliminar", tr("¿Eliminar {} análisis del historial?").format(len(sel))):
+        names = ", ".join(f"#{r['id']}" + (f" «{r['label']}»" if r.get("label") else "") for r in sel[:6])
+        names += "…" if len(sel) > 6 else ""
+        if len(sel) == 1:
+            q = tr("¿Eliminar del historial el análisis {}?").format(names)
+        elif len(sel) == len(self._rows):
+            q = tr("¿Eliminar los {} análisis del historial? Quedará vacío.").format(len(sel))
+        else:
+            q = tr("¿Eliminar {} análisis del historial?").format(len(sel)) + "\n\n" + names
+        if not ask(self, "Eliminar", q):
             return
-        for r in sel:
-            self.s.history.delete(r["id"])
+        ids = {int(r["id"]) for r in sel}
+        for rid in ids:
+            self.s.history.delete(rid)
+        for sess in self.main.sessions.values():  # un análisis abierto que se borró vuelve a quedar «sin guardar»
+            if sess.saved_id is not None and int(sess.saved_id) in ids:
+                sess.saved_id = None
         self.refresh()
 
     def export(self, formats, folder, msg):

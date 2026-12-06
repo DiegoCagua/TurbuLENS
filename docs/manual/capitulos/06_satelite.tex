@@ -64,9 +64,11 @@ $F$: las desviaciones caen de unos 0,2~K a 0,03~K y el seeing sale mucho más ba
 cordillera y llanos.
 \item \textbf{Constante} $\Lambda_0$. El artículo usa $\Lambda_0 = 10^{-12}$ con $z = 4$~km, calibrado con GOES-12 en
 Paranal y La Palma; en Bogotá, con GOES-19, da seeing imposibles (0,1--0,7″). Por defecto se usa la calibración del
-curso contra el DIMM de Bogotá, $\Lambda_0 = 6{,}4\times10^{-12}$ con $z = 1$. Con \boton{Calibrar con un DIMM…}
-escribes la mediana del seeing que midió el DIMM esa noche y TurbuLENS ajusta $\Lambda_0$ para que la mediana del
-satélite coincida (el seeing va como $\Lambda_0^{3/5}$).
+curso contra el DIMM de Bogotá, $\Lambda_0 = 6{,}4\times10^{-12}$ con $z = 1$. Cada calibración fija $\Lambda_0$ y
+$z$ juntos: al elegirla, los dos campos toman sus valores, y si cambias cualquiera de los dos la lista pasa a
+\emph{Propio}. Con \boton{Calibrar con un DIMM…} escribes la mediana del seeing que midió el DIMM esa noche y TurbuLENS
+ajusta $\Lambda_0$ para que la mediana del satélite coincida (el seeing va como $\Lambda_0^{3/5}$); la serie se recalcula
+y su carpeta de resultados se actualiza, sin crear otra.
 \item \textbf{Nubes}: si $T_{13}$ en el sitio cae más de 5~K por debajo de la hora más despejada de la serie, ese
 instante se marca \emph{nublado}: las variaciones de $F$ vienen de las nubes, no de la turbulencia, y no se calcula su
 seeing ni entra en la tendencia.

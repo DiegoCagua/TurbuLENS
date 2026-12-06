@@ -9,14 +9,14 @@ Observatorio Astronómico Nacional · Universidad Nacional de Colombia</p>
 
 ## Descarga
 
-**Versión actual: 1.6.2.** Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: **no hay que instalar Python ni nada más**. Funciona en **español, inglés y portugués**.
+**Versión actual: 1.7.0.** Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: **no hay que instalar Python ni nada más**. Funciona en **español, inglés y portugués**.
 
 | Sistema | Descarga directa | Se abre con |
 |---|---|---|
-| Windows 10/11 | [TurbuLENS-v1.6.2-Windows-x64.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.2/TurbuLENS-v1.6.2-Windows-x64.zip) | `TurbuLENS.exe` |
-| Mac con Apple Silicon | [TurbuLENS-v1.6.2-macOS-AppleSilicon.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.2/TurbuLENS-v1.6.2-macOS-AppleSilicon.zip) | `TurbuLENS.app` |
-| Mac con Intel | [TurbuLENS-v1.6.2-macOS-Intel.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.2/TurbuLENS-v1.6.2-macOS-Intel.zip) | `TurbuLENS.app` |
-| Linux | [TurbuLENS-v1.6.2-Linux-x64.tar.gz](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.6.2/TurbuLENS-v1.6.2-Linux-x64.tar.gz) | `TurbuLENS` |
+| Windows 10/11 | [TurbuLENS-v1.7.0-Windows-x64.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.7.0/TurbuLENS-v1.7.0-Windows-x64.zip) | `TurbuLENS.exe` |
+| Mac con Apple Silicon | [TurbuLENS-v1.7.0-macOS-AppleSilicon.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.7.0/TurbuLENS-v1.7.0-macOS-AppleSilicon.zip) | `TurbuLENS.app` |
+| Mac con Intel | [TurbuLENS-v1.7.0-macOS-Intel.zip](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.7.0/TurbuLENS-v1.7.0-macOS-Intel.zip) | `TurbuLENS.app` |
+| Linux | [TurbuLENS-v1.7.0-Linux-x64.tar.gz](https://github.com/DiegoCagua/TurbuLENS/releases/download/v1.7.0/TurbuLENS-v1.7.0-Linux-x64.tar.gz) | `TurbuLENS` |
 
 Las notas de cada versión y las versiones anteriores están en **[Releases](https://github.com/DiegoCagua/TurbuLENS/releases)**.
 
@@ -24,16 +24,16 @@ Las notas de cada versión y las versiones anteriores están en **[Releases](htt
 
 ## Qué hace
 
-📘 **Manual completo** (uso paso a paso, medir con tu propio equipo, fundamentos y código): [docs/Manual_TurbuLENS_v1.6.2.pdf](docs/Manual_TurbuLENS_v1.6.2.pdf). También viene dentro de cada descarga.
+📘 **Manual completo** (uso paso a paso, medir con tu propio equipo, fundamentos y código): [docs/Manual_TurbuLENS_v1.7.0.pdf](docs/Manual_TurbuLENS_v1.7.0.pdf). También viene dentro de cada descarga.
 
 **Medición del seeing** (mediciones reales con un DIMM)
 
-1. **Video**: abre cientos de formatos (MOV, MP4, AVI, MKV, WMV, MTS, WebM, SER, FITS, …) con FFmpeg incluido, también de cámaras astronómicas de 16 bits. Arrastra el archivo a la ventana o búscalo.
+1. **Video**: abre cientos de formatos (MOV, MP4, AVI, MKV, WMV, MTS, WebM, SER, FITS, …) con FFmpeg incluido, también de cámaras astronómicas de 16 bits. Arrastra el archivo a la ventana, búscalo (`Ctrl+O`) o elígelo entre los **videos recientes**. El **primer vistazo** revisa el primer cuadro y dice si se ve la imagen doble, a qué separación, si la estrella satura la cámara o si se ve débil.
 2. **Recorte y tramo**: dibuja la región de la estrella **como en Paint** (arrastrar, mover, cuadritos para cambiar el tamaño, zoom con la rueda) o pulsa *Ajustar a la estrella*. Elige el tramo con una línea de tiempo: `<<` `>>` reproducen a velocidad constante (0.25× a 32× respecto al video real), `<` `>` mueven un cuadro, `[ Entrada` y `Salida ]` marcan el tramo, *Ir a* salta a un cuadro o a un minuto.
 3. **Parámetros**: botón **Dispositivos (OAN y propios)** con los telescopios (Celestron 8SE, CPC 9.25″ y CGE Pro 1100; Meade 10″), cámaras (Nikon D5600, Canon T5i, QHY174M-GPS, SBIG ST-402ME y ST-2000XM) y máscaras del observatorio, y **los tuyos** (se agregan con *+ Propio…* y quedan guardados); diámetro y separación de los orificios y longitud de onda (con unidades y el rango permitido a la vista), escala de placa (con calculadora y el píxel efectivo del video), altura de la estrella y calibración opcional con **dark y flat**. TurbuLENS **recuerda el último equipo** y lo usa al abrir; con una cámara de fotos recalcula la escala según el ancho de cada video. Si cambias estos valores después de procesar, el seeing se recalcula al instante.
-4. **Procesar**: no empieza sin escala de placa (lo avisa). Separa el video en imágenes recortadas y **seguidas** (la región encuentra a la estrella, se recentra en cada cuadro y ajusta su tamaño al de los spots), en PNG, TIFF 16 bits, JPG, un cubo NumPy o un cubo FITS, y mide los dos puntos en cada cuadro.
-5. **Resultados**: seeing (longitudinal, transversal y promedio), r₀, corrección al cenit, animación de los centroides, histograma con la curva normal, σ segundo a segundo, diagrama del movimiento diferencial y las **correlaciones r** que dicen si los datos se comportan como turbulencia. Las gráficas leen el valor bajo el cursor y se guardan con clic derecho. Si no se detectó la estrella, las gráficas quedan vacías con un aviso.
-6. **Historial**: base de datos local para comparar noches y épocas del año, con etiquetas y notas; es el mismo en los modos medición y educativo. Al salir o al cambiar de video, TurbuLENS pregunta si quieres guardar el análisis.
+4. **Procesar**: no empieza sin escala de placa (lo avisa). Separa el video en imágenes recortadas y **seguidas** (la región encuentra a la estrella, se recentra en cada cuadro y ajusta su tamaño al de los spots), en PNG, TIFF 16 bits, JPG, un cubo NumPy o un cubo FITS, y mide los dos puntos en cada cuadro. **En vivo** se ven el recorte con los dos centroides, el seeing parcial y la separación de los últimos cuadros.
+5. **Resultados**: seeing (longitudinal, transversal y promedio) con su **incertidumbre estadística**, el seeing corregido por el tiempo de exposición, r₀, corrección al cenit, animación de los centroides, histograma con la curva normal, σ segundo a segundo, diagrama del movimiento diferencial y las **correlaciones r** que dicen si los datos se comportan como turbulencia. Las gráficas leen el valor bajo el cursor y se guardan con clic derecho. Si no se detectó la estrella, las gráficas quedan vacías con un aviso.
+6. **Historial**: base de datos local para comparar noches y épocas del año, con etiquetas y notas; es el mismo en los modos medición y educativo. Se ordena por cualquier columna y un doble clic abre el análisis. Al salir o al cambiar de video, TurbuLENS pregunta si quieres guardar el análisis.
 
 **Exportación** en dos pasos desde Resultados y desde el Historial: eliges los formatos y la carpeta y pulsas **Generar**. Datos en **CSV, Excel, JSON, NumPy y tabla FITS**; gráficas en **PDF, PNG y SVG**; e **informe PDF** completo. El nombre de los archivos es automático y nunca se sobrescribe nada.
 
@@ -137,14 +137,14 @@ Construido con Python, NumPy, PySide6 (Qt), PyAV (FFmpeg), Pillow, openpyxl y py
 
 Si usas TurbuLENS en un trabajo, informe, clase o publicación, da crédito a los autores:
 
-> Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.6.2) [Software]. Observatorio Astronómico Nacional, Universidad Nacional de Colombia. https://github.com/DiegoCagua/TurbuLENS
+> Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.7.0) [Software]. Observatorio Astronómico Nacional, Universidad Nacional de Colombia. https://github.com/DiegoCagua/TurbuLENS
 
 ```bibtex
 @software{cagua_lozada_turbulens_2026,
   author    = {Cagua Lozada, Diego Fernando and Cruz Ospina, Fredy Esteban and Pinto Sanabria, Saray Juliana and López Hernández, José Alejandro},
   title     = {TurbuLENS: medición del seeing con un DIMM y enseñanza de la estadística},
   year      = {2026},
-  version   = {1.6.2},
+  version   = {1.7.0},
   publisher = {Observatorio Astronómico Nacional, Universidad Nacional de Colombia},
   url       = {https://github.com/DiegoCagua/TurbuLENS}
 }

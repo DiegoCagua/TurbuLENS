@@ -56,6 +56,7 @@ class Session(QObject):
         self.dimm: Optional[DimmResult] = None
         self.saved_id: Optional[int] = None
         self.history = History(mode, root=data_root)
+        self.look: Optional[dict] = None  # revisión rápida del primer cuadro (pipeline.first_look)
 
     # ------------------------------------------------------- calibración
     def calibration_active(self) -> bool:
@@ -98,6 +99,10 @@ class Session(QObject):
         self.tin, self.tout, self.frame = 0, n - 1, 0
         self.roi_frame = 0
         first = reader.frame_at(0)
+        try:
+            self.look = pipeline.first_look(first, self.info.bit_depth)
+        except Exception:
+            self.look = None
         try:
             self.roi = pipeline.fit_roi(first)
         except Exception:
@@ -172,7 +177,7 @@ class Session(QObject):
             "mean_sep_px": d.mean_sep_px, "median_sep_px": d.median_sep_px, "std_sep_px": d.std_sep_px,
             "sigma_l_px": d.sigma_l_px, "sigma_t_px": d.sigma_t_px, "eps_l": d.eps_l, "eps_t": d.eps_t,
             "eps": d.eps, "eps_zenith": d.eps_zenith, "r0_cm": d.r0_cm, "eps_exp": d.eps_exp,
-            "corr_lag1": d.corr_lag1, "D_cm": prm.D_cm, "B_cm": prm.B_cm,
+            "corr_lag1": d.corr_lag1, "eps_err": d.eps_err, "D_cm": prm.D_cm, "B_cm": prm.B_cm,
             "lambda_nm": prm.lambda_nm, "scale": prm.scale_arcsec_px, "altitude": prm.altitude_deg,
             "roi": list(res.options.roi), "out_dir": res.out_dir,
         }

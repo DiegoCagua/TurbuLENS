@@ -142,6 +142,10 @@ QPushButton[kind="big"] {{ text-align: left; background: {p['panel']}; border: 1
 QPushButton[kind="big"]:hover {{ border-color: {p['accent']}; }}
 QPushButton[kind="drop"] {{ background: {p['panel']}; border: 2px dashed {p['border2']}; border-radius: 22px; font-size: 18px; }}
 QPushButton[kind="drop"]:hover {{ border-color: {p['accent']}; }}
+QFrame#dropzone {{ background: {p['panel']}; border: 2px dashed {p['border2']}; border-radius: 22px; }}
+QFrame#dropzone:hover, QFrame#dropzone:focus, QFrame#dropzone[active="true"] {{ border-color: {p['accent']}; }}
+QFrame#dropzone[active="true"] {{ background: {p['accentSoftHex']}; }}
+QPushButton[kind="recent"] {{ text-align: left; padding: 9px 12px; }}
 QPushButton[kind="transport"] {{ font-family: "Consolas", "Menlo", "DejaVu Sans Mono", monospace; font-weight: 600; padding: 4px 8px; min-width: 30px; }}
 QPushButton[kind="toggle"]:checked {{ background: {p['accent']}; color: {p['onAccent']}; border-color: {p['accent']}; }}
 QPushButton[kind="transport"]:checked {{ background: {p['accent']}; color: {p['onAccent']}; border-color: {p['accent']}; }}

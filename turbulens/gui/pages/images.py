@@ -23,7 +23,8 @@ from ...i18n import integer, num, tr
 from ..imageview import CMAPS, LIMITS, STRETCHES, ImageView
 from ..theme import theme
 from ..widgets import (
-    Card, HelpButton, button, choose_file, choose_files, choose_folder, free_base, free_name, hbox, label, notify,
+    Card, HelpButton, button, choose_file, choose_files, choose_folder, flow_row, free_base, free_name, hbox, label,
+    notify,
 )
 from .base import Page
 
@@ -118,8 +119,12 @@ class ImageViewerPage(Page):
         self.name = ""
         self.header = ""
         self.setAcceptDrops(True)
-        bar = QHBoxLayout()
-        bar.setSpacing(8)
+        from ..widgets import FlowLayout
+
+        # La barra pasa a una segunda línea si la ventana es angosta (en 1280 px no cabe en una sola).
+        bar_w = QWidget()
+        bar_w.setObjectName("transparent")
+        bar = FlowLayout(bar_w, 10)
         bar.addWidget(button("Abrir imagen…", "primary", self.open_dialog))
         self.frame = QSpinBox()
         self.frame.setMinimum(1)
@@ -127,7 +132,6 @@ class ImageViewerPage(Page):
         self.frame.setVisible(False)
         self.frame.valueChanged.connect(self._frame_changed)
         bar.addWidget(self.frame)
-        bar.addSpacing(8)
         self.stretch_c = self._combo(STRETCHES, "lineal")
         self.limits_c = self._combo(LIMITS + [("manual", "Manual")], "zscale")
         self.cmap_c = self._combo(CMAPS, "gris")
@@ -136,18 +140,21 @@ class ImageViewerPage(Page):
             self.shape_c.addItem(t, k)
         self.shape_c.setToolTip(tr("Forma de la región que dibujas con Mayús + arrastrar"))
         self.shape_c.currentIndexChanged.connect(lambda *_: self.view.set_region_shape(self.shape_c.currentData()))
-        bar.addWidget(label("Escala", "small"))
-        bar.addWidget(self.stretch_c)
-        bar.addWidget(label("Límites", "small"))
-        bar.addWidget(self.limits_c)
-        bar.addWidget(label("Colores", "small"))
-        bar.addWidget(self.cmap_c)
-        bar.addWidget(label("Región", "small"))
-        bar.addWidget(self.shape_c)
-        bar.addStretch(1)
-        bar.addWidget(button("Ajustar", slot=lambda: self.view.fit(), tip="Ajustar la imagen a la ventana"))
-        bar.addWidget(button("1:1", slot=lambda: self.view.set_zoom(1.0), tip="Un píxel de la imagen = un píxel de la pantalla"))
-        self.lay.addLayout(bar)
+        for t, c in (("Escala", self.stretch_c), ("Límites", self.limits_c), ("Colores", self.cmap_c),
+                     ("Región", self.shape_c)):
+            c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            c.setMinimumContentsLength(8)
+            g = QWidget()
+            g.setObjectName("transparent")
+            g.setLayout(hbox(label(t, "small"), c, spacing=6))
+            bar.addWidget(g)
+        zg = QWidget()
+        zg.setObjectName("transparent")
+        zg.setLayout(hbox(button("Ajustar", slot=lambda: self.view.fit(), tip="Ajustar la imagen a la ventana"),
+                          button("1:1", slot=lambda: self.view.set_zoom(1.0),
+                                 tip="Un píxel de la imagen = un píxel de la pantalla"), spacing=6))
+        bar.addWidget(zg)
+        self.lay.addWidget(bar_w)
 
         row = QHBoxLayout()
         row.setSpacing(14)
@@ -215,13 +222,15 @@ class ImageViewerPage(Page):
         self._build_tools()
 
     def _build_tools(self):
-        from PySide6.QtWidgets import QSizePolicy
+        from PySide6.QtWidgets import QBoxLayout, QSizePolicy
 
         from ... import charts
         from ..widgets import DecSpin
 
-        row = QHBoxLayout()
+        # Las dos tarjetas van lado a lado si caben; en ventanas angostas, una debajo de la otra (resizeEvent).
+        row = QBoxLayout(QBoxLayout.LeftToRight)
         row.setSpacing(14)
+        self._tools_row = row
         # ---- escala variable
         sc = Card("Escala (como en DS9)", help_text=(
             "<b>Escala variable</b><br>El histograma muestra cuántos píxeles tienen cada valor. Las líneas marcan el "
@@ -383,6 +392,16 @@ class ImageViewerPage(Page):
         urls = [u.toLocalFile() for u in ev.mimeData().urls() if u.toLocalFile()]
         if urls:
             self.open(urls[0])
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        row = getattr(self, "_tools_row", None)
+        if row is not None:
+            from PySide6.QtWidgets import QBoxLayout
+
+            want = QBoxLayout.TopToBottom if self.width() < 1130 else QBoxLayout.LeftToRight
+            if row.direction() != want:
+                row.setDirection(want)
 
     def _combo(self, items, default):
         c = QComboBox()
@@ -861,8 +880,8 @@ class CalibrationPage(Page):
         self.count_lbl = label("Ninguna imagen todavía: agrega una carpeta o suelta aquí las imágenes.", "small", wrap=True)
         add.add(hbox(button("Agregar carpeta…", "primary", self.add_folder,
                             tip="Se recorren también las subcarpetas (por ejemplo Luces/, Darks/, Flats/)"),
-                     button("Agregar imágenes…", slot=self.add_files), button("Quitar todo", slot=self.clear), "stretch",
-                     self.count_lbl))
+                     button("Agregar imágenes…", slot=self.add_files), button("Quitar todo", slot=self.clear), "stretch"),
+                self.count_lbl)
         self.table = QTableWidget(0, 9)
         self.table.setHorizontalHeaderLabels(["Archivo", "Tipo", "Según", "Exposición", "Ganancia / ISO", "Temp. (°C)",
                                               "Filtro", "Tamaño", "Binning"])
@@ -903,8 +922,8 @@ class CalibrationPage(Page):
         for w in (self.scale_chk, self.calstat_chk, self.hot_chk, self.cr_chk):
             w.toggled.connect(self._replan)
         self.method.currentIndexChanged.connect(self._replan)
-        plan.add(hbox(label("Combinar con"), self.method, 12, self.scale_chk, "stretch"),
-                 hbox(self.calstat_chk, 12, self.hot_chk, 12, self.cr_chk, "stretch"))
+        plan.add(hbox(label("Combinar con"), self.method, "stretch"),
+                 flow_row(self.scale_chk, self.calstat_chk, self.hot_chk, self.cr_chk, spacing=18))
         self.plan_lbl = label("Agrega imágenes para ver el plan.", wrap=True, rich=True)
         self.plan_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         plan.add(self.plan_lbl)

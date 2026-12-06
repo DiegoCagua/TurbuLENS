@@ -108,7 +108,11 @@ def pearson_r(x, y) -> float:
     ok = np.isfinite(x) & np.isfinite(y)
     if ok.sum() < 3:
         return float("nan")
-    return float(np.corrcoef(x[ok], y[ok])[0, 1])
+    a, b = x[ok], y[ok]
+    if np.ptp(a) == 0 or np.ptp(b) == 0:  # una serie constante no tiene correlación definida
+        return float("nan")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return float(np.corrcoef(a, b)[0, 1])
 
 
 def running_std(t, x, window_s: float):

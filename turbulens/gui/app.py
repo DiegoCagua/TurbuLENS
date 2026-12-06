@@ -73,6 +73,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtGui import QKeySequence, QShortcut
 
         QShortcut(QKeySequence(Qt.Key_F11), self, activated=self.toggle_fullscreen)
+        QShortcut(QKeySequence.Open, self, activated=self._open_shortcut)  # Ctrl+O (⌘O en el Mac)
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=lambda: self.isFullScreen() and self.toggle_fullscreen())
         theme.changed.connect(self.apply_theme)
         dark = self.settings.value("dark", True, type=bool)
@@ -160,6 +161,17 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.theme_b)
         return h
 
+    def _open_shortcut(self):
+        """Ctrl+O abre un video (medición y educativo) o una imagen (imágenes)."""
+        if self.root.currentIndex() != 1 or self._busy:
+            return
+        if self.mode in ("analisis", "educativo"):
+            self.go("video")
+            self.page_by_key["video"].pick()
+        elif self.mode == "imagenes":
+            self.go("img_ver")
+            self.page_by_key["img_ver"].open_dialog()
+
     def toggle_fullscreen(self):
         if self.isFullScreen():
             self.showMaximized()
@@ -192,18 +204,21 @@ class MainWindow(QMainWindow):
                 it.widget().hide()  # oculto ya (deleteLater espera al bucle de eventos)
                 it.widget().deleteLater()
         self.nav_buttons = {}
+        self._nav_text = {}
         group = QButtonGroup(self.sidebar)
         group.setExclusive(True)
         nav = NAVS.get(self.mode, NAV_ANALISIS)
         for title, items in nav:
             self.side_lay.addWidget(label(title, "section"))
             for i, (key, text) in enumerate(items, start=1):
-                b = button(f"{i}   {tr(text)}" if title.startswith(("FLUJO", "TU VIDEO", "ESTAD")) else text, "nav",
-                           checkable=True)
+                base = f"{i}   {tr(text)}" if title.startswith(("FLUJO", "TU VIDEO", "ESTAD")) else tr(text)
+                b = button(base, "nav", checkable=True)
                 b.clicked.connect(lambda _=False, k=key: self.go(k))
                 group.addButton(b)
                 self.side_lay.addWidget(b)
                 self.nav_buttons[key] = b
+                self._nav_text[key] = base
+                self._mark_seen(key)
         self.side_lay.addStretch(1)
         ab = button("Acerca de", "nav", checkable=True)
         ab.clicked.connect(lambda: self.go("acerca"))
@@ -236,10 +251,26 @@ class MainWindow(QMainWindow):
             return
         self.root.setCurrentIndex(0)
 
+    # Las lecciones ya vistas llevan ✓ en el menú (solo en esta sesión: en un computador compartido el siguiente
+    # estudiante empieza de cero).
+    EDU_LESSONS = ("bienvenida", "titilan", "dimm", "simulador", "l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9",
+                   "quiz")
+
+    def _mark_seen(self, key: str) -> None:
+        if self.mode != "educativo" or key not in self.EDU_LESSONS:
+            return
+        seen = self.sessions["educativo"].answers.get(("visto", key))
+        b = self.nav_buttons.get(key)
+        if b is not None:
+            b.setText(self._nav_text.get(key, b.text()) + ("  ✓" if seen else ""))
+
     def go(self, key: str):
         page = self.page_by_key.get(key)
         if page is None:
             return
+        if self.mode == "educativo" and key in self.EDU_LESSONS:
+            self.sessions["educativo"].answers[("visto", key)] = True
+            self._mark_seen(key)
         self.current = key
         self.pages.setCurrentWidget(page)
         if key in getattr(self, "nav_buttons", {}):

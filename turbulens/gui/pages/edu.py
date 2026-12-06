@@ -846,8 +846,7 @@ class QuizPage(Page):
         self.score = label("", "h2")
         self.head.addWidget(self.score)
         self.items = []
-        grid = QGridLayout()
-        grid.setSpacing(12)
+        cards = []
         store = self.main.sessions["educativo"].answers
         for k, (q, opts, ok, why) in enumerate(QUIZ):
             c = Card(margins=(14, 12, 14, 12))
@@ -862,8 +861,11 @@ class QuizPage(Page):
                 c.add(b)
             c.add(fb)
             self.items.append({"btns": bs, "fb": fb, "ok": ok, "why": why, "ans": None, "order": order})
-            grid.addWidget(c, k // 2, k % 2)
-        self.lay.addLayout(grid)
+            cards.append(c)
+        from ..widgets import ResponsiveGrid
+
+        # Dos columnas si caben las respuestas más largas; si no, una (ventanas angostas o textos largos).
+        self.lay.addWidget(ResponsiveGrid(cards, max_cols=2, hspacing=12, vspacing=12, by_rows=True))
         self.lay.addWidget(label("Cada pregunta se puede responder una sola vez por sesión: piensa bien antes de elegir.",
                                  "muted", wrap=True))
         self.lay.addStretch(1)

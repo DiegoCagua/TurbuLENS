@@ -14,18 +14,45 @@ entre ellos cuando quieras y nada se pierde.
 % ------------------------------------------------------------------------------------------------ 1. Video
 \section{Video}\label{sec:video}
 
-Arrastra el video a la ventana o haz clic en el recuadro para buscarlo. TurbuLENS lee los formatos de las cámaras de
-fotos y de los celulares (MOV, MP4, MTS, AVI, MKV, WMV, WebM\ldots), los de las cámaras astronómicas (SER, AVI sin
-compresión, cubos FITS) y videos de 16 bits. El video no se copia: se lee desde su carpeta cada vez que hace falta, así
-que un archivo de varios gigabytes no ocupa espacio extra.
+Arrastra el video a la ventana o haz clic en el recuadro para buscarlo (también con \tecla{Ctrl+O}, \tecla{⌘O} en el
+Mac). TurbuLENS lee los formatos de las cámaras de fotos y de los celulares (MOV, MP4, MTS, AVI, MKV, WMV, WebM\ldots),
+los de las cámaras astronómicas (SER, AVI sin compresión, cubos FITS) y videos de 16 bits. El video no se copia: se lee
+desde su carpeta cada vez que hace falta, así que un archivo de varios gigabytes no ocupa espacio extra.
+
+\begin{capturam}{video_vacio}{La página \menu{Video} antes de abrir un video.}[3]
+\item La zona para \textbf{soltar o buscar} el video.
+\item \textbf{Videos recientes}: los últimos que abriste y que siguen en su carpeta; un clic y se abren.
+\item \textbf{Consejos para grabar}, un resumen de la nota «¿Qué video sirve?».
+\end{capturam}
 
 \begin{capturam}{video}{La página \menu{Video} con un video cargado.}
-\item El \textbf{primer cuadro} del video, para confirmar que es el correcto.
+\item El \textbf{primer cuadro} del video, con un anillo sobre la imagen doble y, en la esquina, la estrella
+ampliada.
 \item \textbf{Información del video}: formato, resolución, cuadros por segundo, número de cuadros, duración,
 profundidad (8 o 16 bits) y tamaño del archivo.
+\item \textbf{Primer vistazo}: lo que TurbuLENS ve en el primer cuadro (tabla~\ref{tab:vistazo}).
 \item \boton{Cambiar video} abre otro.
 \item \botonp{Siguiente: recorte y tramo} pasa al paso 2.
 \end{capturam}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l Y@{}}
+\toprule
+Mensaje & Qué significa y qué hacer\\
+\midrule
+\textcolor{acento}{✓ Se ve la imagen doble} & Encontró los dos puntos; dice su separación en píxeles y la relación
+señal/ruido (el pico de la estrella sobre el ruido del fondo). Todo listo.\\
+\textcolor{cobre}{⚠ La estrella satura la cámara} & Hay píxeles en el valor máximo del formato (255 en 8 bits): el centro
+del punto queda plano y el centroide pierde precisión. Para la próxima, menos ganancia o menos exposición.\\
+\textcolor{cobre}{⚠ La estrella se ve débil} & La señal/ruido es menor que 20: la medición será más ruidosa. Para la
+próxima, más ganancia o una estrella más brillante.\\
+\textcolor{cobre}{⚠ No se ve la imagen doble} & En el primer cuadro no hay dos puntos claros: el video puede empezar sin
+la estrella o muy desenfocado. Busca en \menu{Recorte y tramo} un cuadro donde se vean.\\
+\bottomrule
+\end{tabularx}
+\caption{El primer vistazo al video.}\label{tab:vistazo}
+\end{table}
 
 \begin{nota}[¿Qué video sirve?]
 Uno de 20 a 120 segundos de una estrella brillante (Vega, Altair, Sirio, Canopus, Arturo\ldots) con la máscara del DIMM
@@ -232,10 +259,24 @@ de la estrella.
 \section{Procesar}\label{sec:procesar}
 
 \menu{Procesar} resume lo que se va a hacer (video, tramo, cuadros, región, calibración, imágenes, escala y carpeta) y
-tiene un solo botón: \botonp{▶ Iniciar}. La barra muestra los cuadros por segundo y el tiempo que falta; \boton{■ Cancelar}
-detiene sin perder lo que ya se midió. Al terminar, TurbuLENS pasa solo a \menu{Resultados}.
+tiene un solo botón: \botonp{▶ Iniciar}. Al terminar, TurbuLENS pasa solo a \menu{Resultados}.
 
 \captura{procesar.png}{\menu{Procesar}, listo para empezar. A la derecha, el resumen de lo que se va a medir.}
+
+Mientras trabaja, la página muestra lo que está midiendo:
+
+\begin{capturam}{procesar_en_vivo}{\menu{Procesar} a mitad de camino.}[2]
+\item La \textbf{barra}, con los cuadros por segundo y el tiempo que falta.
+\item El \textbf{recorte} que se está midiendo, con los dos centroides, la distancia entre ellos y un rastro de
+las posiciones anteriores.
+\item El \textbf{seeing parcial}, con lo que va medido y su incertidumbre (sección~\ref{sec:incertidumbre}). El valor
+final sale al terminar.
+\item Cuántos cuadros lleva y en qué \textbf{porcentaje} encontró los dos puntos. Si baja mucho, la región perdió la
+estrella o pasó una nube.
+\item La \textbf{separación} en los últimos cuadros: la línea punteada es su media y el temblor alrededor es la
+turbulencia.
+\item \boton{■ Cancelar} detiene sin perder lo que ya se midió.
+\end{capturam}
 
 La velocidad depende sobre todo de decodificar el video y del tamaño de la región. Los puntos se buscan en bloques de cuadros a la vez, con NumPy, sin recorrer los
 píxeles uno a uno (sección~\ref{sec:codigo_deteccion}).
@@ -246,7 +287,7 @@ píxeles uno a uno (sección~\ref{sec:codigo_deteccion}).
 \section{Resultados}\label{sec:resultados}
 
 \begin{capturam}{resultados}{\menu{Resultados} de un video de prueba de 600 cuadros.}
-\item \textbf{Seeing estimado}, con su calidad en palabras y en color.
+\item \textbf{Seeing estimado}, con su incertidumbre (±) y su calidad en palabras y en color.
 \item Seeing \textbf{longitudinal} y \textbf{transversal}, calculados por separado.
 \item \textbf{Parámetro de Fried} $r_0$.
 \item \textbf{Cuadros usados} y cuántos se descartaron.
@@ -268,7 +309,8 @@ Indicador & Qué es y cómo leerlo\\
 \midrule
 Seeing estimado & El promedio del longitudinal y el transversal, en segundos de arco. Hasta 1,5″
 \textcolor{acento}{\textbf{excelente}}, hasta 3″ \textcolor{cobre}{\textbf{aceptable}}, más de 3″
-\textcolor{red!70!black}{\textbf{muy turbulento}}.\\
+\textcolor{red!70!black}{\textbf{muy turbulento}}. El número pequeño es su incertidumbre estadística
+(sección~\ref{sec:incertidumbre}).\\
 Seeing longitudinal / transversal & El seeing calculado con el movimiento a lo largo de la línea que une los orificios
 y con el perpendicular. Deben parecerse; si difieren mucho, hay algo que no es turbulencia (sección~\ref{sec:controles}).\\
 Parámetro de Fried $r_0$ & El tamaño de una «celda» de aire en la que la luz casi no se deforma. Más grande es mejor
@@ -285,6 +327,22 @@ Seeing en el cenit & El seeing corregido a la vertical con la altura de la estre
 \end{tabularx}
 \caption{Indicadores de \menu{Resultados}.}
 \end{table}
+
+\subsection{La incertidumbre del seeing}\label{sec:incertidumbre}
+
+Un tramo es una muestra del cielo: con otro tramo igual de largo, el seeing saldría un poco distinto. El ± que acompaña
+al seeing dice cuánto (una desviación estándar). Sale de una regla de la estadística: la varianza estimada con $N$ datos
+independientes tiene un error relativo $\sqrt{2/(N-1)}$, y el seeing va como la varianza elevada a $3/5$, así que
+\[
+\frac{\delta\varepsilon}{\varepsilon} = \frac{3}{5}\sqrt{\frac{2}{N_{\text{ef}}-1}},
+\qquad N_{\text{ef}} = N\,\frac{1-r_1^2}{1+r_1^2},
+\]
+donde $N_{\text{ef}}$ es el número de cuadros \emph{independientes}: si los cuadros seguidos se parecen ($r_1$ alto),
+mil cuadros valen por menos. Con 1000 cuadros independientes el error es de un 2,7~\%; con 100, de un 8,5~\%.
+
+Es solo la parte estadística. No incluye el error de la escala de placa (un 2~\% en la escala es un 2~\% en el seeing),
+ni el del tiempo de exposición (siguiente sección), ni que la turbulencia cambie de un minuto a otro. Para comparar dos
+noches, si sus seeings difieren en mucho más que la suma de los dos ±, la diferencia es real.
 
 \subsection{La corrección por el tiempo de exposición}\label{sec:exposicion}
 
@@ -419,15 +477,22 @@ usa la etiqueta que hayas escrito en \menu{Resultados}.
 El historial guarda cada análisis en una base de datos local, para comparar noches, estrellas y épocas del año. Es el
 mismo en el modo medición y en el educativo; una columna dice en cuál se hizo cada análisis.
 
-\captura{historial.png}{El \menu{Historial}. A la derecha, el seeing de cada análisis seleccionado.}
+\begin{capturam}{historial}{El \menu{Historial} con dos análisis.}[3]
+\item \botonp{Abrir en Resultados} abre la fila marcada (también con doble clic en la fila).
+\item La \textbf{tabla}: primero la etiqueta, el seeing con su ±, el corregido por exposición y $r_0$; después la
+fecha, el video, el tramo, los cuadros, $\sigma$, la escala, el modo y las notas. Un clic en un título ordena por esa
+columna (otro clic invierte el orden).
+\item La \textbf{gráfica}: el seeing de cada análisis con la casilla marcada, del más antiguo al más reciente.
+\end{capturam}
 
 \begin{itemize}
-\item La tabla muestra la fecha, el modo, la etiqueta, el video, el tramo, los cuadros, $\sigma$, el seeing, la escala y
-las notas.
-\item Marca las casillas de los análisis que quieras comparar: la gráfica de la derecha muestra su seeing.
-\item \boton{Abrir en Resultados} vuelve a mostrar un análisis con todas sus gráficas, como el día que lo procesaste.
+\item Las \textbf{casillas} eligen qué análisis se comparan en la gráfica, se exportan o se borran. La \textbf{fila
+marcada} (un clic sobre ella) es la que se abre o se edita.
+\item \boton{Abrir en Resultados} vuelve a mostrar un análisis con todas sus gráficas, como el día que lo procesaste. Si
+en ese momento tienes un análisis sin guardar, primero pregunta.
 \item \boton{Etiqueta y notas…} cambia la etiqueta o agrega notas (el clima, quién grabó, qué estrella).
-\item \boton{Eliminar seleccionados} los borra, después de preguntar.
+\item \boton{Eliminar seleccionados} borra los que tienen la casilla marcada, después de decir cuáles son. Si borras el
+análisis que está abierto en \menu{Resultados}, vuelve a quedar «sin guardar» y puedes guardarlo otra vez.
 \item \campo{Exportar los análisis seleccionados} funciona como en \menu{Resultados}: una tabla con una fila por
 análisis, gráficas e informe.
 \end{itemize}

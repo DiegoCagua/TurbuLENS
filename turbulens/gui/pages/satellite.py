@@ -24,7 +24,8 @@ from ...core.imageio import write_fits, write_png16
 from ...i18n import integer, num, sci, tr
 from ..imageview import ImageView
 from ..theme import theme
-from ..widgets import Card, DecSpin, HelpButton, button, choose_files, choose_folder, hbox, label, notify, vbox
+from ..widgets import (Card, DecSpin, HelpButton, ResponsiveGrid, button, choose_files, choose_folder, flow_row, hbox, label,
+                       notify, vbox)
 from .base import Page
 
 MIN_CUT_KM = 10  # 5 píxeles de 2 km: con menos no hay imagen útil
@@ -252,7 +253,7 @@ class GoesPage(Page):
         g = QGridLayout()
         g.setHorizontalSpacing(10)
         g.addWidget(label("Fecha"), 0, 0)
-        g.addLayout(hbox(self.date, label("Desde"), self.t0, label("Hasta"), self.t1, self.step, self.zone, "stretch"), 0, 1)
+        g.addWidget(flow_row((self.date, label("Desde"), self.t0, label("Hasta"), self.t1), self.step, self.zone), 0, 1)
         g.addWidget(label(""), 1, 0)
         g.addWidget(self.n_lbl, 1, 1)
         g.addWidget(label("Latitud (°, norte +)"), 2, 0)
@@ -277,9 +278,6 @@ class GoesPage(Page):
             "turbulencia entre 4 y 8 km y el seeing. Los tres canales quedan marcados y no se pueden desmarcar mientras "
             "esta opción esté activa; puedes agregar otros. La explicación completa está en «Cómo funciona»."), "stretch"))
         self.checks = {}
-        cg = QGridLayout()
-        cg.setHorizontalSpacing(14)
-        cg.setVerticalSpacing(2)
         saved = str(st.value("goes/canales", "9,13,16")).split(",")
         for i, (ch, (wl, name, res, mb)) in enumerate(goes.CHANNELS.items()):
             cb = QCheckBox(f"{ch:>2} · {num(wl, 2)} µm · {tr(name)}")
@@ -287,8 +285,7 @@ class GoesPage(Page):
             cb.setChecked(str(ch) in saved)
             cb.toggled.connect(self._update_size)
             self.checks[ch] = cb
-            cg.addWidget(cb, i % 4, i // 4)
-        chc.add(cg)
+        chc.add(ResponsiveGrid(list(self.checks.values()), max_cols=4))
         self.size_lbl = label("", "small")
         self.pick_row = hbox(button("Solo el 13 (nubes)", slot=lambda: self._pick([13])),
                              button("Infrarrojos 7–16", slot=lambda: self._pick(range(7, 17))),
@@ -326,8 +323,13 @@ class GoesPage(Page):
         self.lam0.setSuffix(" × 10⁻¹²")
         self.lam0.setValue(float(st.value("goes/lambda0", 6.4)))
         self.lam0_preset.setCurrentIndex(max(0, self.lam0_preset.findData(str(st.value("goes/lambda0_origen", "bogota")))))
+        if self.lam0_preset.currentData() in ss.LAMBDA_PRESETS:  # una calibración conocida fija Λ₀ y z juntos
+            l0, z0, _ = ss.LAMBDA_PRESETS[self.lam0_preset.currentData()]
+            self.lam0.setValue(l0 * 1e12)
+            self.zkm.setValue(z0)
         self.lam0_preset.activated.connect(self._lam0_preset)
         self.lam0.valueChanged.connect(self._lam0_edited)
+        self.zkm.valueChanged.connect(self._lam0_edited)
         self.cal_b = button("Calibrar con un DIMM…", slot=self.calibrate_lambda0,
                             tip="Ajusta Λ₀ para que la mediana del seeing satelital iguale la del DIMM esa noche")
         self.cloud_cb = QCheckBox(tr("Descartar instantes con nubes: T13 más de"))
@@ -345,18 +347,18 @@ class GoesPage(Page):
         sg = QGridLayout()
         sg.setHorizontalSpacing(10)
         sg.addWidget(label("Longitud de onda λ"), 0, 0)
-        sg.addLayout(hbox(self.lam, 16, label("Espesor de la capa z"), self.zkm, 16, label("Promedio en"), self.box,
-                          "stretch"), 0, 1)
+        sg.addWidget(flow_row(self.lam, (label("Espesor de la capa z"), self.zkm), (label("Promedio en"), self.box),
+                              spacing=16), 0, 1)
         sg.addWidget(label("Criterio del Sol"), 1, 0)
         sg.addLayout(hbox(self.crit, self.theta_lbl, 1), 1, 1)
         sg.addWidget(label("Constante Λ₀"), 2, 0)
-        sg.addLayout(hbox(self.lam0_preset, self.lam0, self.cal_b, HelpButton(
+        sg.addWidget(flow_row(self.lam0_preset, (self.lam0, self.cal_b, HelpButton(
             "<b>La constante Λ₀</b><br>El método relaciona la turbulencia con lo que F se aparta de su tendencia: "
             "∫Cn²dz = Λ₀/cos θ · |F − F_tendencia|/z. Cavazzani et al. (2012) usan Λ₀ = 10⁻¹² con z = 4 km, pero lo "
             "calibraron con GOES-12 en Paranal y La Palma: en Bogotá, con GOES-19, ese valor da seeing de 0,1–0,7″, "
             "imposibles para el sitio.<br><br>La calibración del curso contra el DIMM de Bogotá da <b>Λ₀ = 6,4 × 10⁻¹² "
             "con z = 1</b>. Si mides con el DIMM la misma noche, «Calibrar con un DIMM…» ajusta Λ₀ para que la mediana "
-            "del seeing del satélite sea igual a la del DIMM (el seeing va como Λ₀^(3/5))."), "stretch"), 2, 1)
+            "del seeing del satélite sea igual a la del DIMM (el seeing va como Λ₀^(3/5))."))), 2, 1)
         sg.addWidget(label("Nubes"), 3, 0)
         sg.addLayout(hbox(self.cloud_cb, self.cloud_k, label("por debajo de la hora más despejada", "small"), HelpButton(
             "<b>Nubes sobre el sitio</b><br>El canal 13 (10,3 µm) ve la temperatura del suelo cuando el cielo está "
@@ -369,15 +371,14 @@ class GoesPage(Page):
 
         # ------------------------------------------------------------ carpeta y ejecución
         self.folder = str(st.value("goes/carpeta", ""))
-        self.folder_lbl = label("", "small", wrap=True)
+        self.folder_lbl = label("", "small")
         self.mode = QComboBox()
         self.mode.addItem("Leer solo la zona (rápido, ≈2 MB por canal)", "zona")
         self.mode.addItem("Descargar los archivos completos (≈25 MB por canal)", "completo")
         self.mode.setCurrentIndex(int(st.value("goes/modo", 0, type=int)))
-        self.lay.addLayout(hbox(button("Carpeta de resultados…", slot=self.pick_folder), self.folder_lbl, "stretch",
-                                self.mode,
-                                button("Leer archivos ya descargados…", slot=lambda: self.open_local(),
-                                       tip="Archivos OR_ABI-L2-CMIPF-…nc de GOES-16 o GOES-19")))
+        self.lay.addWidget(flow_row((button("Carpeta de resultados…", slot=self.pick_folder), self.folder_lbl),
+                                    (self.mode, button("Leer archivos ya descargados…", slot=lambda: self.open_local(),
+                                                       tip="Archivos OR_ABI-L2-CMIPF-…nc de GOES-16 o GOES-19"))))
         self.run_b = button("Buscar, leer y calcular", "primary", self.start)
         self.cancel_b = button("Cancelar", slot=self.cancel)
         self.cancel_b.setEnabled(False)
@@ -555,10 +556,13 @@ class GoesPage(Page):
         self._update_theta()
 
     def _lam0_edited(self, *_):
+        """Si Λ₀ o z dejan de ser los de la calibración elegida, la calibración pasa a «Propio»."""
         if not getattr(self, "_setting_lam0", False):
             k = self.lam0_preset.currentData()
-            if k in ss.LAMBDA_PRESETS and abs(ss.LAMBDA_PRESETS[k][0] * 1e12 - self.lam0.value()) > 1e-9:
-                self.lam0_preset.setCurrentIndex(self.lam0_preset.findData("propio"))
+            if k in ss.LAMBDA_PRESETS:
+                l0, z0, _ = ss.LAMBDA_PRESETS[k]
+                if abs(l0 * 1e12 - self.lam0.value()) > 1e-9 or abs(z0 - self.zkm.value()) > 1e-9:
+                    self.lam0_preset.setCurrentIndex(self.lam0_preset.findData("propio"))
         self._update_theta()
 
     def calibrate_lambda0(self):
@@ -589,7 +593,14 @@ class GoesPage(Page):
         self.show_instants(inst)
 
     def _update_folder(self):
-        self.folder_lbl.setText(tr("Carpeta: {}").format(self.folder) if self.folder else tr("Carpeta: (sin elegir)"))
+        if not self.folder:
+            self.folder_lbl.setText(tr("Carpeta: (sin elegir)"))
+            self.folder_lbl.setToolTip("")
+            return
+        # Una ruta larga se acorta por el medio para que la fila no se salga de la ventana; completa, en la ayuda.
+        fm = self.folder_lbl.fontMetrics()
+        self.folder_lbl.setText(tr("Carpeta: {}").format(fm.elidedText(self.folder, Qt.ElideMiddle, 340)))
+        self.folder_lbl.setToolTip(self.folder)
 
     def pick_folder(self):
         d = choose_folder(self, "Carpeta para los resultados del satélite", self.folder)
@@ -796,7 +807,11 @@ class GoesPage(Page):
                 it.state = ss.sun_state(it.sun_alt)
         self._fill_series(do_seeing)
         n_ch = sum(len(i.readings) for i in instants)
-        self.eval_dir = self._save_outputs(do_seeing) if n_ch else ""
+        # Volver a calcular la misma noche (otra Λ₀, con o sin seeing) actualiza su carpeta en vez de crear otra.
+        prev = getattr(self, "eval_dir", "")
+        reuse = prev if (instants is getattr(self, "_saved_instants", None) and prev and os.path.isdir(prev)) else None
+        self.eval_dir = self._save_outputs(do_seeing, reuse) if n_ch else ""
+        self._saved_instants = instants if self.eval_dir else None
         if instants and not n_ch:
             offline = any(i.note == tr("sin conexión con el repositorio de NOAA") for i in instants)
             self.state.setText(tr("No se leyó ninguna imagen. Revisa la conexión a internet.") if offline else
@@ -929,20 +944,29 @@ class GoesPage(Page):
         else:
             self.preview.set_data(None)
 
-    def _save_outputs(self, do_seeing) -> str:
+    def _save_outputs(self, do_seeing, reuse=None) -> str:
         if not self.instants or not self.folder:
             return ""
         from ... import citation_apa
 
         first = self.instants[0].local
         last = self.instants[-1].local
-        name = ss.eval_folder_name(first.date(), first.time(), last.time(), dt.datetime.now(),
-                                   single=len(self.instants) == 1)
-        out_dir = os.path.join(self.folder, name)
-        k = 2
-        while os.path.exists(out_dir):
-            out_dir = os.path.join(self.folder, f"{name}_{k}")
-            k += 1
+        if reuse:
+            out_dir = reuse
+            if not do_seeing:  # sin seeing, la serie y sus gráficas anteriores ya no corresponden
+                for old in ("serie_seeing.csv", "grafica_seeing.png", "grafica_F_tendencia.png"):
+                    try:
+                        os.remove(os.path.join(out_dir, old))
+                    except OSError:
+                        pass
+        else:
+            name = ss.eval_folder_name(first.date(), first.time(), last.time(), dt.datetime.now(),
+                                       single=len(self.instants) == 1)
+            out_dir = os.path.join(self.folder, name)
+            k = 2
+            while os.path.exists(out_dir):
+                out_dir = os.path.join(self.folder, f"{name}_{k}")
+                k += 1
         try:
             os.makedirs(os.path.join(out_dir, "recortes"), exist_ok=True)
             cite = tr("Generado con TurbuLENS · ") + citation_apa()

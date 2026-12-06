@@ -221,10 +221,14 @@ def draw_chart(p: QPainter, rect: QRectF, spec: ChartSpec, pal: dict, scale: flo
         cats = next((s.labels for s in spec.series if s.kind == "hbars"), [])
         n = len(cats)
         step = max(1, int(math.ceil(n / max(1, plot.width() / (lh * 4)))))
+        slot = max(lh * 3, plot.width() / max(n, 1) * step)  # ancho disponible para cada etiqueta
+        fm = p.fontMetrics()
         for i, lab in enumerate(cats):
             if i % step:
                 continue
-            p.drawText(QRectF(X(i) - lh * 3, plot.bottom() + 3 * scale, lh * 6, lh), Qt.AlignHCenter | Qt.AlignTop, str(lab))
+            # Una etiqueta larga («Altair, noche 1 (segunda mitad)») se acorta con «…» en vez de cortarse por los lados.
+            txt = fm.elidedText(str(lab), Qt.ElideRight, int(slot - 4 * scale))
+            p.drawText(QRectF(X(i) - slot / 2, plot.bottom() + 3 * scale, slot, lh), Qt.AlignHCenter | Qt.AlignTop, txt)
     else:
         xt = nice_ticks(x0, x1, max(3, int(plot.width() / (lh * 5))))
         xstep = (xt[1] - xt[0]) if len(xt) > 1 else 0.0
@@ -275,6 +279,10 @@ def draw_chart(p: QPainter, rect: QRectF, spec: ChartSpec, pal: dict, scale: flo
             p.setPen(Qt.NoPen)
             n = len(h)
             bw = plot.width() / max(n, 1) * 0.62
+            fin = h[np.isfinite(h)]
+            # Todas las barras con los mismos decimales (1,70 y 1,69, no 1,7 y 1,69); conteos, sin decimales.
+            whole = fin.size == 0 or bool(np.all(np.abs(fin - np.round(fin)) < 1e-9))
+            vstep = 1.0 if whole or np.max(np.abs(fin)) >= 100 else 0.01
             for i in range(n):
                 if not np.isfinite(h[i]):
                     continue
@@ -284,7 +292,7 @@ def draw_chart(p: QPainter, rect: QRectF, spec: ChartSpec, pal: dict, scale: flo
                 p.drawRoundedRect(r.normalized(), 3 * scale, 3 * scale)
                 if s.values_on_top:
                     p.setPen(_col(pal, "text"))
-                    p.drawText(QRectF(X(i) - bw, Y(h[i]) - lh * 1.1, bw * 2, lh), Qt.AlignCenter, _fmt(h[i]))
+                    p.drawText(QRectF(X(i) - bw, Y(h[i]) - lh * 1.1, bw * 2, lh), Qt.AlignCenter, _fmt(h[i], vstep))
                     p.setPen(Qt.NoPen)
             if s.label:
                 legend.append((s.label, col, "box"))

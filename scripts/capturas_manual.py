@@ -14,6 +14,9 @@ import tempfile
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Configuración propia en una carpeta temporal: las capturas no leen ni cambian la del usuario y siempre
+# empiezan desde cero (por ejemplo, «Parámetros» sin valores guardados).
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="turbulens-capturas-")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
@@ -173,14 +176,25 @@ def main():
     shot("inicio")
     video = os.path.join(tmp, "altair_dimm.mkv")
     make_video(video, n=600, w=960, h=540)
+    # Dos videos de noches anteriores en «Videos recientes» (archivos de prueba: solo importan el nombre y el tamaño)
+    from turbulens.gui.pages.analysis import remember_video
+
+    for name, size in (("vega_2026-11-21.mov", 412_000_000), ("altair_2026-11-28.mov", 286_000_000)):
+        fp = os.path.join(tmp, name)
+        with open(fp, "wb") as fh:
+            fh.truncate(size)
+        remember_video(w.settings, fp)
     w.set_mode("analisis")
-    shot("video_vacio")
     vp = w.page_by_key["video"]
+    vp.refresh()
+    shot("video_vacio")
+    marks("video_vacio", w, [(1, vp.drop, "in"), (2, vp.recent_card), (3, find_label(w, "Consejos para grabar"), "ll")])
     vp.open(video)
     s = w.session
     s.out_dir = os.path.join(tmp, "altair_dimm_TurbuLENS")
     shot("video")
-    marks("video", w, [(1, vp.preview, "in"), (2, vp.info_card), (3, "Cambiar video"), (4, "Siguiente")])
+    marks("video", w, [(1, vp.preview, "in"), (2, vp.info_card), (3, vp.look_box, "ll"), (4, "Cambiar video"),
+                       (5, "Siguiente")])
     w.go("region")
     rg = w.page_by_key["region"]
     shot("region")
@@ -250,8 +264,15 @@ def main():
     shot("procesar")
     pg.start()
     t0 = time.time()
+    caught = False
     while pg.thread is not None and time.time() - t0 < 300:
         pump(app, 5)
+        if not caught and pg.bar.value() >= 450:  # a mitad de camino: la vista en vivo
+            caught = True
+            shot("procesar_en_vivo")
+            marks("procesar_en_vivo", w, [(1, pg.bar, "l"), (2, pg.live_view, "in"), (3, pg.live_title, "ll"),
+                                          (4, find_label(w, "Con los dos puntos"), "ll"), (5, pg.live_spark, "ll"),
+                                          (6, pg.cancel_b, "r")])
     w.go("resultados")
     rp = w.page_by_key["resultados"]
     rp.labelEdit.setText("Altair, noche 1")
@@ -276,8 +297,20 @@ def main():
                                (3, rp.exp.chips["Informe"], "l"), (4, "Cambiar carpeta"), (5, "Generar"),
                                (6, "Ver archivos")])
     rp.save()
+    # Una segunda noche, para que el historial compare dos análisis
+    s.tin = 300
+    w.go("procesar")
+    pg.start()
+    t0 = time.time()
+    while pg.thread is not None and time.time() - t0 < 300:
+        pump(app, 5)
+    rp.labelEdit.setText("Altair, noche 1 (segunda mitad)")
+    rp.save()
     w.go("historial")
+    hp = w.page_by_key["historial"]
+    hp.table.selectRow(0)
     shot("historial")
+    marks("historial", w, [(1, hp.open_b), (2, hp.table.horizontalHeader(), "tl"), (3, hp.chart, "in")])
     w.go("acerca")
     shot("acerca")
     # Video sin la estrella: gráficas vacías

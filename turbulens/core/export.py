@@ -45,6 +45,7 @@ SUMMARY_LABELS = [
     ("eps_l", "Seeing longitudinal (″)"),
     ("eps_t", "Seeing transversal (″)"),
     ("eps", "Seeing (″)"),
+    ("eps_err", "Incertidumbre estadística del seeing, 1 σ (″)"),
     ("eps_zenith", "Seeing en el cenit (″)"),
     ("eps_exp", "Seeing corregido por exposición (″)"),
     ("eps_exp_zenith", "Seeing corregido por exposición, en el cenit (″)"),
@@ -88,7 +89,9 @@ def summary_record(res, dimm: DimmResult, params: DimmParams) -> dict:
     d["fecha_analisis"] = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     d["opciones"] = res.options.to_dict()
     d["info_video"] = {k: _clean(v) for k, v in (res.video or {}).items()}
-    d["notas"] = list(res.notes)
+    from .pipeline import note_text
+
+    d["notas"] = [note_text(n) for n in res.notes]
     from .. import __version__, citation_apa
 
     from .. import AUTHOR, REPO_URL
@@ -233,7 +236,8 @@ HISTORY_COLUMNS = [
     ("start", "Cuadro inicial"), ("stop", "Cuadro final"), ("n_used", "Cuadros usados"),
     ("mean_sep_px", "Separación media (px)"), ("std_sep_px", "σ separación (px)"),
     ("sigma_l_px", "σ longitudinal (px)"), ("sigma_t_px", "σ transversal (px)"),
-    ("eps", "Seeing (″)"), ("eps_zenith", "Seeing cenit (″)"), ("eps_exp", "Seeing corregido por exposición (″)"),
+    ("eps", "Seeing (″)"), ("eps_err", "± seeing (″)"), ("eps_zenith", "Seeing cenit (″)"),
+    ("eps_exp", "Seeing corregido por exposición (″)"),
     ("r0_cm", "r0 (cm)"),
     ("D_cm", "D (cm)"), ("B_cm", "B (cm)"), ("lambda_nm", "λ (nm)"), ("scale", "Escala (″/px)"),
     ("altitude", "Altura (°)"), ("notes", "Notas"),

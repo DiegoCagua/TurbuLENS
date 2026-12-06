@@ -231,7 +231,8 @@ La mayoría usan datos sintéticos de valores conocidos, de modo que se sabe cu�
 test\_core.py & Que la detección encuentra los centroides con precisión de centésimas de píxel, con puntos pequeños,
 grandes y en anillo; que rechaza los cuadros con un solo punto; los coeficientes de Tokovinin y un valor de referencia del
 seeing; que el análisis recupera una $\sigma$ conocida y cancela un movimiento común; el recorte de atípicos; el ajuste de
-una estrella; que sin detecciones las gráficas quedan vacías.\\
+una estrella; que sin detecciones las gráficas quedan vacías; que la incertidumbre del seeing coincide con la
+dispersión de muchas mediciones simuladas.\\
 test\_calframes.py & La clasificación por cabecera, nombre y carpeta; que el plan empareja exposiciones y filtros y escala
 darks; que la calibración quita un píxel caliente y el viñeteo; las series grandes por franjas; el aviso de flats
 saturados; la escala de placa de los equipos del OAN.\\
@@ -240,7 +241,8 @@ archivos HDF5 comprimidos; que la lectura parcial por HTTP da los mismos valores
 satelital y el nombre de las carpetas.\\
 test\_gui.py, test\_i18n.py & La interfaz completa sin pantalla: entrar a cada modo, procesar un video, las lecciones con
 \emph{Mi video}; los equipos de \boton{Dispositivos} y el último equipo al volver a abrir; que las ventanas
-de ayuda se abren junto a su botón; que los tres idiomas tienen los mismos textos.\\
+de ayuda se abren junto a su botón; la vista en vivo al procesar; el orden del historial; que ninguna página se sale a lo
+ancho en 1280~×~720; que los tres idiomas tienen los mismos textos.\\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -445,7 +445,69 @@ def test_satellite_diagnosis_fixes():
     assert l0 == pytest.approx(6.4e-12 * 2 ** (5 / 3), rel=1e-6)
 
 
+def test_satellite_lambda0_preset_sets_its_layer_height(app, tmp_path):
+    """La calibración de Bogotá trae z = 1 km: al abrir la página y al elegirla, z queda en 1 km; si se cambia z,
+    la calibración pasa a «Propio»."""
+    from turbulens.core import satseeing as ss
+
+    w = _window(tmp_path)
+    w.set_mode("satelite")
+    pg = w.page_by_key["goes"]
+    pg.main.settings.setValue("goes/z", 4.0)
+    pg.main.settings.setValue("goes/lambda0_origen", "bogota")
+    w.close()
+    w = _window(tmp_path)
+    w.set_mode("satelite")
+    pg = w.page_by_key["goes"]
+    l0, z0, _ = ss.LAMBDA_PRESETS["bogota"]
+    assert pg.lam0_preset.currentData() == "bogota"
+    assert pg.zkm.value() == pytest.approx(z0) and pg.lam0.value() == pytest.approx(l0 * 1e12)
+    pg.zkm.setValue(3.0)
+    assert pg.lam0_preset.currentData() == "propio"
+    pg.lam0_preset.setCurrentIndex(pg.lam0_preset.findData("cavazzani"))
+    pg.lam0_preset.activated.emit(pg.lam0_preset.currentIndex())
+    assert pg.zkm.value() == pytest.approx(ss.LAMBDA_PRESETS["cavazzani"][1])
+    assert pg.lam0_preset.currentData() == "cavazzani"
+    w.close()
+
+
 def dataclasses_replace(obj, **kw):
     import dataclasses
 
     return dataclasses.replace(obj, **kw)
+
+
+def test_satellite_recalculating_the_same_night_updates_its_folder(app, tmp_path):
+    """Calibrar Λ₀ o quitar el seeing recalcula la misma noche: se actualiza su carpeta, no se crea otra."""
+    from turbulens.core import satseeing as ss
+
+    class R:
+        def __init__(self, v, ch):
+            self.box_mean = self.value = self.mean3 = v
+            self.visible, self.start, self.channel, self.unit = True, None, ch, "K"
+            self.box_px, self.lat, self.lon, self.col, self.row, self.sat, self.path = 1, 4.6, -74.1, 0.0, 0.0, 19, "x.nc"
+            self.cutout = None
+
+    w = _window(tmp_path)
+    w.set_mode("satelite")
+    pg = w.page_by_key["goes"]
+    pg.folder = str(tmp_path / "sat")
+    os.makedirs(pg.folder)
+    tz = dt.timezone(dt.timedelta(hours=-5))
+    inst = []
+    for k in range(6):
+        loc = dt.datetime(2026, 10, 16, 20, 0, tzinfo=tz) + dt.timedelta(minutes=30 * k)
+        inst.append(ss.SatInstant(local=loc, utc=loc.astimezone(UTC),
+                                  readings={9: R(240.0 + 0.3 * (k % 2), 9), 13: R(284.8, 13), 16: R(250.0, 16)}))
+    pg.show_instants(inst)
+    first = pg.eval_dir
+    assert first and os.path.isfile(os.path.join(first, "serie_seeing.csv"))
+    pg.lam0.setValue(3.0)
+    pg.show_instants(inst)
+    assert pg.eval_dir == first and len(os.listdir(pg.folder)) == 1
+    pg.seeing_cb.setChecked(False)
+    pg.show_instants(inst)
+    assert pg.eval_dir == first and not os.path.exists(os.path.join(first, "serie_seeing.csv"))
+    pg.show_instants(list(inst))  # una búsqueda nueva sí va en su propia carpeta
+    assert pg.eval_dir != first and len(os.listdir(pg.folder)) == 2
+    w.close()
