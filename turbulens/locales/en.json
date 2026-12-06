@@ -1019,7 +1019,7 @@
  "Resolución {} km · archivo ≈{} MB": "Resolution {} km · file ≈{} MB",
  "Respetar lo que la cabecera dice que ya se hizo (CALSTAT, auto-dark de TheSkyX)": "Respect what the header says was already done (CALSTAT, TheSkyX auto-dark)",
  "Respuesta registrada: solo se puede responder una vez por sesión.": "Answer recorded: each question can be answered only once per session.",
- "Restar el dark y dividir por el flat antes de medir": "Subtract the dark and divide by the flat before measuring",
+ "Restar el dark y dividir por el flat": "Subtract the dark and divide by the flat",
  "Resultado": "Result",
  "Resultados": "Results",
  "Resultados en: {}": "Results in: {}",

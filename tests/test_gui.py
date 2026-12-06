@@ -395,6 +395,16 @@ def test_no_page_wider_than_a_1280x720_window(app, errors, tmp_path, lang):
     i18n_qt.install()  # los textos de la interfaz pasan por la traducción, como al abrir TurbuLENS
     vid = str(tmp_path / "v.mkv")
     make_video(vid, n=100, w=480, h=320)
+    # Con la fuente más ancha de las habituales en Linux (DejaVu Sans), como en el servidor de pruebas: si cabe con
+    # ella, cabe con Segoe UI, San Francisco o Inter.
+    from PySide6.QtGui import QFont, QFontDatabase
+
+    old_font = QApplication.font()
+    if "DejaVu Sans" in QFontDatabase.families():
+        f = QFont()
+        f.setFamilies(["DejaVu Sans"])
+        f.setPixelSize(14)
+        QApplication.setFont(f)
     i18n.load(lang)
     try:
         w = MainWindow(data_root=str(tmp_path / "datos"))
@@ -428,6 +438,7 @@ def test_no_page_wider_than_a_1280x720_window(app, errors, tmp_path, lang):
         w.close()
     finally:
         i18n.load("es")
+        QApplication.setFont(old_font)
     assert not errors, errors[0]
 
 

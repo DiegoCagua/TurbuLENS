@@ -159,7 +159,7 @@ lado.
 \item \campo{Guardar los cuadros como imágenes}.
 \item Formato de los cuadros: PNG, TIFF de 16 bits, JPG, NumPy o FITS, y cada cuántos cuadros se guarda uno.
 \item Carpeta de salida y espacio que van a ocupar.
-\item \campo{Restar el dark y dividir por el flat antes de medir}.
+\item \campo{Restar el dark y dividir por el flat}.
 \end{capturam}
 
 \subsection{La máscara y la longitud de onda}
@@ -249,7 +249,7 @@ se ve cuántas imágenes se van a guardar, de qué tamaño y cuánto espacio ocu
 \subsection{Calibración con dark y flat}
 
 Si tienes un dark, un flat o un bias \textbf{maestros} del mismo tamaño que el video (se crean en el modo Imágenes,
-capítulo~\ref{cap:imagenes}), marca \campo{Restar el dark y dividir por el flat antes de medir} y elige los archivos.
+capítulo~\ref{cap:imagenes}), marca \campo{Restar el dark y dividir por el flat} y elige los archivos.
 Cada cuadro se corrige como $(\text{cuadro} - \text{dark}) / \text{flat}$ antes de buscar los puntos. Si un maestro no
 mide lo mismo que el video, el campo lo avisa con «No coincide con el video». Para el seeing la calibración casi nunca
 cambia el resultado (el DIMM mide posiciones, no brillos), pero ayuda con cámaras ruidosas o con píxeles calientes cerca

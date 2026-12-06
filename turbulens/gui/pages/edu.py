@@ -860,6 +860,7 @@ class QuizPage(Page):
                 bs.append(b)
                 c.add(b)
             c.add(fb)
+            c.lay.addStretch(1)  # en una fila de dos tarjetas, la más corta no reparte el espacio sobrante
             self.items.append({"btns": bs, "fb": fb, "ok": ok, "why": why, "ans": None, "order": order})
             cards.append(c)
         from ..widgets import ResponsiveGrid
@@ -1008,8 +1009,10 @@ class AstroDimm(Page):
             num = label(n, "chip")
             num.setFixedWidth(34)
             num.setAlignment(Qt.AlignCenter)
-            k.add(num, label(a, "h2"), label(b, "muted", wrap=True))
+            k.add(num, label(a, "h2", wrap=True), label(b, "muted", wrap=True))
+            k.lay.addStretch(1)  # el número y el título a la misma altura en todas las tarjetas
             g.addWidget(k, 0, i)
+            g.setColumnStretch(i, 1)  # las cinco tarjetas del mismo ancho
         self.lay.addLayout(g)
         self.lay.addWidget(label("Basado en el protocolo «Determina la nitidez del cielo nocturno» (ANDEAN ROAD, 2026), capítulo 4.", "small"))
         self.lay.addLayout(hbox(button("Siguiente: el simulador →", "primary", lambda: self.main.go("simulador")), "stretch"))

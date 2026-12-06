@@ -882,9 +882,9 @@ class ParamsPage(Page):
         self.calc_b = button("Calcular…", "toggle", checkable=True, tip="Calcular la escala con la cámara y la focal")
         for r, (t, w) in enumerate((("Diámetro de cada orificio (D)", self.D), ("Separación entre orificios (B)", self.B),
                                     ("Longitud de onda (λ)", self.lam))):
-            f.addWidget(label(t), r, 0)
+            f.addWidget(label(t, wrap=True), r, 0)  # en ventanas angostas el nombre pasa a dos líneas
             f.addWidget(w, r, 1, Qt.AlignRight)
-        f.addLayout(hbox(label("Escala de placa (″/px)"), "stretch", self.calc_b, spacing=6), 3, 0)
+        f.addLayout(hbox(label("Escala de placa (″/px)", wrap=True), "stretch", self.calc_b, spacing=6), 3, 0)
         f.addWidget(self.scale, 3, 1, Qt.AlignRight)
         f.addLayout(hbox(self.alt_on, HelpButton(ALT_HELP), "stretch", spacing=6), 4, 0)
         f.addWidget(self.alt, 4, 1, Qt.AlignRight)
@@ -958,7 +958,7 @@ class ParamsPage(Page):
                 hbox(self.out, button("Cambiar…", slot=self._pick_out)),
                 estc)
         cal = Card("Calibración con dark y flat", help_text=CAL_HELP)
-        self.cal_on = QCheckBox(tr("Restar el dark y dividir por el flat antes de medir"))
+        self.cal_on = QCheckBox(tr("Restar el dark y dividir por el flat"))
         self.cal_on.toggled.connect(self._cal_changed)
         self.cal_rows = {}
         for k, t in (("dark", "Dark maestro"), ("flat", "Flat maestro"), ("bias", "Bias maestro (opcional)")):
