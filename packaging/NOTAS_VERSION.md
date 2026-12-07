@@ -1,16 +1,24 @@
-## TurbuLENS 1.7.0
+## TurbuLENS 1.7.1
 
 Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: no hay que instalar nada más. Funciona en **español, inglés y portugués**.
 
 | Sistema | Archivo | Se abre con |
 |---|---|---|
-| Windows 10/11 (64 bits) | `TurbuLENS-v1.7.0-Windows-x64.zip` | `TurbuLENS.exe` |
-| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.7.0-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
-| Mac con Intel | `TurbuLENS-v1.7.0-macOS-Intel.zip` | `TurbuLENS.app` |
-| Linux (64 bits) | `TurbuLENS-v1.7.0-Linux-x64.tar.gz` | `TurbuLENS` |
+| Windows 10/11 (64 bits) | `TurbuLENS-v1.7.1-Windows-x64.zip` | `TurbuLENS.exe` |
+| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.7.1-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
+| Mac con Intel | `TurbuLENS-v1.7.1-macOS-Intel.zip` | `TurbuLENS.app` |
+| Linux (64 bits) | `TurbuLENS-v1.7.1-Linux-x64.tar.gz` | `TurbuLENS` |
 
 ### En esta versión
-Una revisión completa de la experiencia de uso, de principio a fin.
+Probada con los archivos reales del Taller 3 (imágenes de Altair con el CGE Pro 1100 y la ST-2000XM, GOES-19 del 16 de octubre y el video de Altair de 8484 cuadros).
+
+- **Medir todas las estrellas**: el umbral de detección usa el fondo y el ruido de cada zona de la imagen. Antes, el halo de Altair se llenaba de falsas detecciones que dejaban fuera, por «vecinas», a casi todas las estrellas reales (en `clear7` se medían 40; ahora, 102).
+- **Píxeles calientes y rayos cósmicos**: un pico sin luz en los píxeles vecinos ya no se toma por estrella. En una imagen sin dark restado (`clear9nad`) el FWHM salía de 0,4 px; ahora, 1,9 px, como en las demás. El resultado dice cuántos píxeles sueltos se ignoraron.
+- **Satélite, nubes**: nueva referencia despejada para T13. Por defecto sigue siendo la hora más despejada de la serie; si toda la noche estuvo nublada (como el 16 de octubre), se escribe la T13 de una noche despejada (≈ 285 K en el OAN) y los instantes nublados se marcan todos.
+- **Satélite, recálculo**: después de leer una noche, cambiar Λ₀, z, λ, el criterio del Sol o las nubes recalcula al momento, sin volver a leer los archivos.
+- **Satélite, textos**: la tarjeta «Seeing desde el satélite» ya no deja media fila vacía; la nota de la tendencia cuenta instantes, no horas, y avisa claramente si no queda ningún instante despejado.
+
+Lo que trajo la 1.7.0 (revisión completa de la experiencia de uso):
 
 **Cargar el video**
 - Página de inicio nueva: una zona amplia para soltar o buscar el video, la lista de **videos recientes** (un clic y se abre) y **consejos para grabar**.
@@ -110,4 +118,4 @@ Lo que trajo la 1.5 (en la 1.5.1 se sumó **José Alejandro López Hernández** 
 
 La primera vez, Windows puede mostrar «Windows protegió su PC»: pulsa *Más información → Ejecutar de todas formas*. En Mac, abre la app con clic derecho → *Abrir*.
 
-Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.7.0) [Software]. https://github.com/DiegoCagua/TurbuLENS
+Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.7.1) [Software]. https://github.com/DiegoCagua/TurbuLENS

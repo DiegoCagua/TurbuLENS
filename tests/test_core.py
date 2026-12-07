@@ -433,3 +433,27 @@ def test_first_look_finds_pair_saturation_and_nothing():
     sat[sat > 90] = 255
     assert pipeline.first_look(np.clip(sat, 0, 255).astype(np.uint8), 8)["saturated"]
     assert not pipeline.first_look(np.clip(10 + rng.normal(0, 2, yy.shape), 0, 255).astype(np.uint8), 8)["found"]
+
+
+def test_measure_all_ignores_hot_pixels_and_the_halo_of_a_bright_star():
+    """Con datos como los del Taller 3: una estrella muy brillante con halo, estrellas débiles y píxeles calientes."""
+    from turbulens.core import starfit
+
+    rng = np.random.default_rng(5)
+    h, w = 300, 400
+    yy, xx = np.mgrid[0:h, 0:w]
+    img = 1000 + rng.normal(0, 8, (h, w))
+    img += 3000 * np.exp(-((xx - 200) ** 2 + (yy - 150) ** 2) / (2 * 45.0 ** 2))  # halo de la estrella brillante
+    img += 60000 * np.exp(-((xx - 200) ** 2 + (yy - 150) ** 2) / (2 * 1.2 ** 2))
+    img += rng.normal(0, 1, (h, w)) * np.sqrt(np.maximum(img - 1000, 0))  # el halo también tiene ruido
+    stars = [(40 + 47 * (i % 8), 30 + 60 * (i // 8)) for i in range(32)]
+    stars = [(x, y) for x, y in stars if np.hypot(x - 200, y - 150) > 25]
+    for x, y in stars:
+        img += 900 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 0.9 ** 2))
+    hot = rng.integers(10, [w - 10, h - 10], size=(150, 2))
+    img[hot[:, 1], hot[:, 0]] += 3000
+    t = starfit.measure_all(img, model="gauss", oversample=3)
+    assert t.n_hot >= 100  # los píxeles calientes se reconocen como sueltos
+    assert t.n_found < 2 * len(stars)  # el ruido del halo no se toma por estrellas
+    assert len(t.fits) >= 0.7 * len(stars)
+    assert np.median(t.fwhm) == pytest.approx(2.355 * 0.9, rel=0.15)

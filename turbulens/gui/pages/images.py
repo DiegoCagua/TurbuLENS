@@ -764,6 +764,8 @@ class _AllStarsDialog:
         rej = ", ".join(tr("{} {}").format(v, tr(k)) for k, v in table.rejected.items() if v)
         lines = [tr("<b>{} estrellas medidas</b> de {} detectadas{}.").format(
             n, table.n_found, tr(" · descartadas: {}").format(rej) if rej else "")]
+        if getattr(table, "n_hot", 0):
+            lines[0] += " " + tr("Se ignoraron {} píxeles sueltos (calientes o rayos cósmicos).").format(table.n_hot)
         if n:
             m, sd = float(np.mean(fw)), float(np.std(fw, ddof=1)) if n > 1 else float("nan")
             lines.append(tr("FWHM promedio: <b>{} px</b> ± {} (desviación) · mediana {} px · error de la media {} px").format(

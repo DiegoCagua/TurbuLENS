@@ -297,21 +297,65 @@ def _finish_generic(model, p, x, y, v, x0, y0, w, h, oversample, max_iter) -> St
     return res
 
 
-def find_stars(img: np.ndarray, k_sigma: float = 5.0, box: int = 7) -> np.ndarray:
-    """Picos que sobresalen ``k_sigma`` desviaciones robustas del fondo: arreglo de (x, y, pico sobre el fondo)."""
+def local_background(a: np.ndarray, cell: int = 32) -> tuple[np.ndarray, np.ndarray]:
+    """Fondo (mediana) y ruido (desviación robusta) en celdas de ``cell`` píxeles, interpolados a toda la imagen."""
+    h, w = a.shape
+    ny, nx = max(1, -(-h // cell)), max(1, -(-w // cell))
+    cy = (np.arange(ny) + 0.5) * cell - 0.5
+    cx = (np.arange(nx) + 0.5) * cell - 0.5
+    yy, xx = np.arange(h), np.arange(w)
+
+    def up(g):  # de los centros de las celdas a cada píxel, interpolando en x y en y
+        rows = np.array([np.interp(xx, cx, g[j]) for j in range(ny)])
+        return np.array([np.interp(yy, cy, rows[:, i]) for i in range(w)]).T
+
+    def cells(img, f):
+        return np.array([[f(img[j * cell:(j + 1) * cell, i * cell:(i + 1) * cell].ravel()) for i in range(nx)]
+                         for j in range(ny)])
+
+    bg = up(cells(a, lambda c: float(np.median(c))))
+    # El ruido se mide después de quitar el fondo: si no, la pendiente del halo dentro de una celda contaría como ruido.
+    res = a - bg
+    sd = cells(res, lambda c: 1.4826 * float(np.median(np.abs(c - np.median(c)))))
+    gsd = float(np.median(sd)) or 1.0
+    sd = np.maximum(sd, 0.5 * gsd)  # una celda casi plana (saturada) no baja el umbral a cero
+    return bg, up(sd)
+
+
+SHARP_MIN = 0.1  # vecinos/pico por debajo de esto: un píxel suelto (caliente o rayo cósmico), no una estrella
+
+
+def find_stars(img: np.ndarray, k_sigma: float = 5.0, box: int = 7, with_rejected: bool = False):
+    """Picos que sobresalen ``k_sigma`` desviaciones robustas del fondo: arreglo de (x, y, pico sobre el fondo).
+
+    Se ignoran los píxeles sueltos: en una estrella los cuatro píxeles vecinos del pico también tienen luz (con un FWHM
+    de 1,5 px, un 30 % del pico); en un píxel caliente o un rayo cósmico quedan en el fondo. Con ``with_rejected``
+    devuelve también cuántos se ignoraron.
+    """
     a = np.asarray(img, dtype=np.float64)
     good = np.isfinite(a)
-    med = float(np.median(a[good]))
-    sd = 1.4826 * float(np.median(np.abs(a[good] - med))) or 1.0
-    b = np.where(good, a, med)
+    gmed = float(np.median(a[good]))
+    b = np.where(good, a, gmed)
+    # Fondo y ruido locales (por celdas): en el halo de una estrella brillante el fondo sube, y con un umbral de toda
+    # la imagen el ruido del halo pasaría por cientos de estrellas.
+    med, sd = local_background(b)
     r = box // 2
     pad = np.pad(b, r, mode="edge")
     win = np.lib.stride_tricks.sliding_window_view(pad, (box, box))
     mx = win.max(axis=(2, 3))
     peaks = (b == mx) & (b > med + k_sigma * sd)
     ys, xs = np.nonzero(peaks)
-    out = np.column_stack([xs, ys, b[ys, xs] - med]) if xs.size else np.zeros((0, 3))
-    return out[np.argsort(-out[:, 2])] if len(out) else out
+    n_sharp = 0
+    if xs.size:
+        p1 = np.pad(b, 1, mode="edge")
+        m0 = med[ys, xs]
+        neigh = (p1[ys, xs + 1] + p1[ys + 2, xs + 1] + p1[ys + 1, xs] + p1[ys + 1, xs + 2]) / 4.0 - m0
+        keep = neigh >= SHARP_MIN * (b[ys, xs] - m0)
+        n_sharp = int(np.count_nonzero(~keep))
+        ys, xs = ys[keep], xs[keep]
+    out = np.column_stack([xs, ys, b[ys, xs] - med[ys, xs]]) if xs.size else np.zeros((0, 3))
+    out = out[np.argsort(-out[:, 2])] if len(out) else out
+    return (out, n_sharp) if with_rejected else out
 
 
 @dataclass
@@ -319,6 +363,7 @@ class StarTable:
     fits: list  # StarFit de cada estrella medida
     rejected: dict  # motivo → cuántas
     n_found: int = 0
+    n_hot: int = 0  # píxeles sueltos (calientes o rayos cósmicos) que no se tomaron por estrellas
 
     @property
     def fwhm(self) -> np.ndarray:
@@ -336,10 +381,10 @@ def measure_all(img: np.ndarray, model: str = "gauss", oversample: int = 3, k_si
     """
     a = np.asarray(img, dtype=np.float64)
     h, w = a.shape
-    pk = find_stars(a, k_sigma)
+    pk, n_hot = find_stars(a, k_sigma, with_rejected=True)
     rej = {"saturada": 0, "vecina": 0, "halo": 0, "borde": 0, "ajuste": 0}
     if not len(pk):
-        return StarTable([], rej, 0)
+        return StarTable([], rej, 0, n_hot)
     top = float(np.nanmax(a))
     sat = saturation * 0.95 if saturation else top * 0.999  # sin nivel en la cabecera: solo las de pico plano en el máximo
 
@@ -393,7 +438,7 @@ def measure_all(img: np.ndarray, model: str = "gauss", oversample: int = 3, k_si
         fits.append(f)
         if progress and i % 10 == 0:
             progress(i, len(pk))
-    return StarTable(fits, rej, int(len(pk)))
+    return StarTable(fits, rej, int(len(pk)), n_hot)
 
 
 def radial_profile(img: np.ndarray, fit: StarFit, x0: int = 0, y0: int = 0, step: float = 0.5,

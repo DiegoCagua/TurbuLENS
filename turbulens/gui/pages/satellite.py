@@ -66,7 +66,7 @@ INFO_SEEING_1 = (
     "<b>1. Función de estabilidad</b> (en kelvin), con las temperaturas promediadas en un cuadro alrededor del sitio "
     "(1° × 1° como en el artículo, o 3 × 3 píxeles):")
 INFO_SEEING_2 = (
-    "<b>2. Tendencia de la noche.</b> Con todas las horas usadas se ajusta una recta F<sup>tend</sup>(t). Lo que mide la "
+    "<b>2. Tendencia de la noche.</b> Con todos los instantes usados se ajusta una recta F<sup>tend</sup>(t). Lo que mide la "
     "turbulencia es cuánto se <b>aparta</b> F de esa tendencia en cada hora: un cielo estable sigue la tendencia; uno "
     "turbulento la cruza de un lado a otro.<br><br>"
     "<b>3. Turbulencia entre 4 y 8 km</b>, con θ el ángulo cenital del satélite visto desde el sitio (≈5,6° en Bogotá) y "
@@ -251,6 +251,7 @@ class GoesPage(Page):
         self.half.setToolTip(tr("Valores permitidos: de {} a {} km.").format(MIN_CUT_KM, 1500))
         self.n_lbl = label("", "small")
         g = QGridLayout()
+        g.setColumnStretch(1, 1)
         g.setHorizontalSpacing(10)
         g.addWidget(label("Fecha"), 0, 0)
         g.addWidget(flow_row((self.date, label("Desde"), self.t0, label("Hasta"), self.t1), self.step, self.zone), 0, 1)
@@ -339,6 +340,14 @@ class GoesPage(Page):
         self.cloud_k.setDecimals(1)
         self.cloud_k.setSuffix(" K")
         self.cloud_k.setValue(float(st.value("goes/nubes_k", ss.CLOUD_DROP_K)))
+        # Referencia despejada: el máximo de la noche sirve si al menos una hora estuvo despejada; si toda la noche
+        # estuvo nublada, hace falta la T13 de una noche despejada en el mismo sitio.
+        self.t13_ref = DecSpin()
+        self.t13_ref.setRange(0, 330)
+        self.t13_ref.setDecimals(1)
+        self.t13_ref.setSuffix(" K")
+        self.t13_ref.setSpecialValueText(tr("la hora más despejada"))
+        self.t13_ref.setValue(float(st.value("goes/nubes_ref", 0.0)))
         self.crit = QComboBox()
         for k, (lim, txt) in ss.SUN_CRITERIA.items():
             self.crit.addItem(txt, k)
@@ -346,6 +355,7 @@ class GoesPage(Page):
         self.theta_lbl = label("", "small", wrap=True)
         sg = QGridLayout()
         sg.setHorizontalSpacing(10)
+        sg.setColumnStretch(1, 1)  # los campos ocupan el ancho; las etiquetas, solo lo suyo
         sg.addWidget(label("Longitud de onda λ"), 0, 0)
         sg.addWidget(flow_row(self.lam, (label("Espesor de la capa z"), self.zkm), (label("Promedio en"), self.box),
                               spacing=16), 0, 1)
@@ -360,12 +370,14 @@ class GoesPage(Page):
             "con z = 1</b>. Si mides con el DIMM la misma noche, «Calibrar con un DIMM…» ajusta Λ₀ para que la mediana "
             "del seeing del satélite sea igual a la del DIMM (el seeing va como Λ₀^(3/5))."))), 2, 1)
         sg.addWidget(label("Nubes"), 3, 0)
-        sg.addLayout(hbox(self.cloud_cb, self.cloud_k, label("por debajo de la hora más despejada", "small"), HelpButton(
+        sg.addWidget(flow_row((self.cloud_cb, self.cloud_k), (label("por debajo de", "small"), self.t13_ref, HelpButton(
             "<b>Nubes sobre el sitio</b><br>El canal 13 (10,3 µm) ve la temperatura del suelo cuando el cielo está "
             "despejado y la de las nubes cuando las hay, que son más frías. Si T13 en el sitio cae varios kelvin por "
-            "debajo de la hora más despejada de la serie, ese instante se marca como nublado: las variaciones de F "
-            "vienen de las nubes y no de la turbulencia, así que no se calcula su seeing ni entra en la tendencia."),
-            "stretch"), 3, 1)
+            "debajo de la referencia despejada, ese instante se marca como nublado: las variaciones de F vienen de las "
+            "nubes y no de la turbulencia, así que no se calcula su seeing ni entra en la tendencia.<br><br>"
+            "La referencia es, por defecto, <b>la hora más despejada</b> de la serie. Si toda la noche estuvo nublada, "
+            "esa hora también lo está y nada se marca: escribe entonces la T13 de una noche despejada en el mismo "
+            "sitio (en el OAN, unos 285 K).")), spacing=6), 3, 1)
         self.sp.add(sg)
         self.lay.addWidget(self.sp)
 
@@ -462,6 +474,22 @@ class GoesPage(Page):
         self._update_sat()
         self._update_theta()
         self._update_folder()
+        # Con una noche ya leída, cambiar Λ₀, z, λ, el criterio del Sol o las nubes recalcula al momento (con una
+        # pausa corta, para no recalcular con cada dígito); no hace falta volver a leer los archivos.
+        from PySide6.QtCore import QTimer
+
+        self._recalc = QTimer(self)
+        self._recalc.setSingleShot(True)
+        self._recalc.setInterval(450)
+        self._recalc.timeout.connect(self._recalculate)
+        for sig in (self.lam.valueChanged, self.zkm.valueChanged, self.lam0.valueChanged, self.cloud_k.valueChanged,
+                    self.t13_ref.valueChanged, self.cloud_cb.toggled, self.crit.currentIndexChanged,
+                    self.seeing_cb.toggled):
+            sig.connect(lambda *_: self._recalc.start())
+
+    def _recalculate(self):
+        if self.instants and self.thread is None:
+            self.show_instants(self.instants)
 
     @staticmethod
     def _table_setup(t, stretch_col):
@@ -627,6 +655,7 @@ class GoesPage(Page):
         st.setValue("goes/lambda0_origen", self.lam0_preset.currentData())
         st.setValue("goes/nubes", "true" if self.cloud_cb.isChecked() else "false")
         st.setValue("goes/nubes_k", self.cloud_k.value())
+        st.setValue("goes/nubes_ref", self.t13_ref.value())
         st.setValue("goes/criterio", self.crit.currentData())
         st.setValue("goes/modo", self.mode.currentIndex())
 
@@ -634,7 +663,7 @@ class GoesPage(Page):
         return ss.SatParams(self.lat.value(), self.lon.value(), z_km=self.zkm.value(), lambda_nm=float(self.lam.value()),
                             criterion=str(self.crit.currentData()), box_km=float(self.box.currentData()),
                             lambda0=self.lam0.value() * 1e-12, cloud_check=self.cloud_cb.isChecked(),
-                            cloud_drop_k=self.cloud_k.value())
+                            cloud_drop_k=self.cloud_k.value(), t13_clear=self.t13_ref.value())
 
     # ------------------------------------------------------------ trabajo
     def start(self):
@@ -881,10 +910,17 @@ class GoesPage(Page):
             self.c_f.set_spec(ChartSpec(title="F = T9 − (T16 − T13) y su tendencia", xlabel="Hora local (h)",
                                         ylabel="F (K)", series=fs, empty="" if fs else tr("Sin datos de los canales 9, 13 y 16.")))
             n_used = int(used.sum())
-            txt = tr("Tendencia: {} con {} horas usadas · θ = {}° · z = {} km · λ = {} nm.").format(
-                tr(self.method), n_used, num(self.params.theta, 2), num(self.params.z_km, 1), integer(self.params.lambda_nm))
-            if n_used < 3:
-                txt += " " + tr("Con menos de 3 horas de noche no se puede ajustar la tendencia: amplía el intervalo.")
+            if n_used == 0:
+                txt = tr("No quedó ningún instante despejado de noche: no hay tendencia ni seeing. θ = {}° · z = {} km · "
+                         "λ = {} nm.").format(num(self.params.theta, 2), num(self.params.z_km, 1),
+                                               integer(self.params.lambda_nm))
+            else:
+                txt = tr("Tendencia: {} con {} instantes usados · θ = {}° · z = {} km · λ = {} nm.").format(
+                    tr(self.method), n_used, num(self.params.theta, 2), num(self.params.z_km, 1),
+                    integer(self.params.lambda_nm))
+            if 0 < n_used < 3:
+                txt += " " + tr("Con menos de 3 instantes despejados de noche no se puede ajustar la tendencia: amplía el "
+                                "intervalo.")
             for tpl, args in ss.series_warnings(self.instants):
                 txt += " " + tr(tpl).format(*[num(a, 1) if isinstance(a, float) else a for a in args])
             if okp.any():

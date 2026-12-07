@@ -101,7 +101,10 @@ nominales.
 
 \subsection{Medir todas las estrellas}
 
-\boton{Medir todas las estrellas} detecta los picos de la imagen y descarta las estrellas saturadas (por el nivel
+\boton{Medir todas las estrellas} detecta los picos de la imagen comparándolos con el fondo y el ruido \emph{de su zona}
+(en celdas de 32 píxeles): así el halo de una estrella muy brillante, como Altair, no se llena de falsas detecciones.
+Ignora los píxeles sueltos, cuyos vecinos están en el fondo (píxeles calientes y rayos cósmicos; el resultado dice
+cuántos), y descarta las estrellas saturadas (por el nivel
 \codigo{SATURATE} de la cabecera o por su pico plano), las que tienen otra estrella cerca, las que caen en el halo de una
 mucho más brillante y las del borde. Ajusta cada una con el modelo elegido y muestra cuántas midió, el FWHM promedio con
 su desviación y el error de la media, el seeing (y en el cenit, si se puede) y el histograma del FWHM. Las elipses de todas

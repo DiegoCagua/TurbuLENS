@@ -511,3 +511,44 @@ def test_satellite_recalculating_the_same_night_updates_its_folder(app, tmp_path
     pg.show_instants(list(inst))  # una búsqueda nueva sí va en su propia carpeta
     assert pg.eval_dir != first and len(os.listdir(pg.folder)) == 2
     w.close()
+
+
+def test_satellite_clear_sky_reference_and_instant_recalculation(app, tmp_path):
+    """Como la noche del 16 de octubre del Taller 3: nublada de principio a fin. Con el máximo de la noche como
+    referencia casi nada se marca; con la T13 de una noche despejada, todo. Y cambiar un valor recalcula solo."""
+    from turbulens.core import satseeing as ss
+
+    class R:
+        def __init__(self, v, ch):
+            self.box_mean = self.value = self.mean3 = v
+            self.visible, self.start, self.channel, self.unit = True, None, ch, "K"
+            self.box_px, self.lat, self.lon, self.col, self.row, self.sat, self.path = 1, 4.6, -74.1, 0.0, 0.0, 19, "x.nc"
+            self.cutout = None
+
+    t13 = [265.4, 272.2, 268.8, 273.7, 275.5, 276.5]  # valores reales del píxel del OAN, 20:00 a 20:50
+    w = _window(tmp_path)
+    w.set_mode("satelite")
+    pg = w.page_by_key["goes"]
+    pg.folder = str(tmp_path / "sat")
+    os.makedirs(pg.folder)
+    pg.seeing_cb.setChecked(True)
+    pg.t13_ref.setValue(0)
+    tz = dt.timezone(dt.timedelta(hours=-5))
+    inst = []
+    for k, v in enumerate(t13):
+        loc = dt.datetime(2026, 10, 16, 20, 10 * k, tzinfo=tz)
+        inst.append(ss.SatInstant(local=loc, utc=loc.astimezone(UTC),
+                                  readings={9: R(240.8 + 0.6 * k, 9), 13: R(v, 13), 16: R(253.0 + 2 * k, 16)}))
+    pg.show_instants(inst)
+    assert sum(i.cloudy for i in pg.instants) == 2
+    assert pg.t13_ref.text() == "la hora más despejada"
+    from PySide6.QtWidgets import QApplication
+
+    pg.t13_ref.setValue(284.8)  # una noche despejada en el OAN
+    t0 = time.time()
+    while time.time() - t0 < 3 and not all(i.cloudy for i in pg.instants):
+        QApplication.processEvents()
+        time.sleep(0.02)
+    assert all(i.cloudy for i in pg.instants)  # se recalculó sin volver a leer los archivos
+    assert len(os.listdir(pg.folder)) == 1
+    w.close()

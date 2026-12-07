@@ -68,10 +68,15 @@ curso contra el DIMM de Bogotá, $\Lambda_0 = 6{,}4\times10^{-12}$ con $z = 1$. 
 $z$ juntos: al elegirla, los dos campos toman sus valores, y si cambias cualquiera de los dos la lista pasa a
 \emph{Propio}. Con \boton{Calibrar con un DIMM…} escribes la mediana del seeing que midió el DIMM esa noche y TurbuLENS
 ajusta $\Lambda_0$ para que la mediana del satélite coincida (el seeing va como $\Lambda_0^{3/5}$); la serie se recalcula
-y su carpeta de resultados se actualiza, sin crear otra.
-\item \textbf{Nubes}: si $T_{13}$ en el sitio cae más de 5~K por debajo de la hora más despejada de la serie, ese
-instante se marca \emph{nublado}: las variaciones de $F$ vienen de las nubes, no de la turbulencia, y no se calcula su
-seeing ni entra en la tendencia.
+y su carpeta de resultados se actualiza, sin crear otra. Lo mismo pasa al cambiar $\Lambda_0$, $z$, $\lambda$, el
+criterio del Sol o las nubes después de leer una noche: el resultado se recalcula al momento, sin volver a leer los
+archivos.
+\item \textbf{Nubes}: si $T_{13}$ en el sitio cae más de 5~K por debajo de una referencia despejada, ese instante se
+marca \emph{nublado}: las variaciones de $F$ vienen de las nubes, no de la turbulencia, y no se calcula su seeing ni entra
+en la tendencia. La referencia es, por defecto, \emph{la hora más despejada} de la serie. Si toda la noche estuvo
+nublada, esa hora también lo está y casi nada se marca: escribe entonces la $T_{13}$ de una noche despejada en el mismo
+sitio (en el OAN, unos 285~K). Con los archivos del Taller~3, la noche del 16 de octubre (20:00 a 20:50) tiene $T_{13}$
+entre 265 y 277~K: con la hora más despejada se marcan dos instantes; con 285~K, los seis.
 \item \textbf{Criterio del Sol}: \emph{Solo de noche} (Sol a más de 18° bajo el horizonte, el recomendado),
 \emph{Noche y crepúsculo} (Sol bajo el horizonte) o \emph{Todas las horas}. Las horas que no cumplen el criterio se leen
 y se muestran, pero no entran en la tendencia ni en el seeing.
@@ -104,7 +109,7 @@ Mientras busca y lee, la barra y el texto de abajo muestran el avance. Al termin
 
 \begin{capturam}{satelite_serie}{La serie de la noche: el seeing hora por hora, la función $F$ con su tendencia y la tabla.}
 \item \textbf{Seeing estimado por el satélite}, hora por hora, con su mediana.
-\item \textbf{$F$ y su tendencia}: la función de estabilidad de cada hora y la recta ajustada con las horas usadas. Las
+\item \textbf{$F$ y su tendencia}: la función de estabilidad de cada hora y la recta ajustada con los instantes usados. Las
 horas excluidas por el Sol salen con otro símbolo.
 \item \textbf{La tabla}: hora local, altura del Sol, estado (noche, crepúsculo o día), $F$, la tendencia, $|\Delta F|$,
 el seeing, $r_0$ y una nota (por ejemplo «excluido por la altura del Sol»).
