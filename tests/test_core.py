@@ -327,6 +327,17 @@ def test_exposure_correction_raises_seeing_only_for_fast_motion():
                                   np.convolve(rng.normal(0, 3.5, n), k, "same")), p)
     assert slow.corr_lag1 > 0.9
     assert slow.eps_exp == pytest.approx(slow.eps, rel=0.05)
+    # Valor principal: por defecto el medido; «auto» toma el corregido solo si la exposición es larga
+    assert white.exposure_long and white.main_kind == "medido" and white.eps_main == white.eps
+    assert not slow.exposure_long
+    auto = dimm.DimmParams(D_cm=4.2, B_cm=14.4, scale_arcsec_px=1.179, main_value="auto")
+    assert dimm.apply_main_value(white, auto).eps_main == white.eps_exp and white.main_kind == "corregido"
+    assert dimm.apply_main_value(slow, auto).eps_main == slow.eps
+    auto.exposure_ms = 33.3  # con el dato, una exposición de 1/30 s también cuenta como larga
+    assert dimm.apply_main_value(slow, auto).main_kind == "corregido"
+    rec = export.summary_record(type("R", (), {"video": {}, "options": pipeline.ProcessOptions(roi=(0, 0, 8, 8), start=0, stop=10),
+                                               "notes": []})(), slow, auto)
+    assert rec["main_kind"] == "corregido" and rec["exposure_ms"] == 33.3
 
 
 

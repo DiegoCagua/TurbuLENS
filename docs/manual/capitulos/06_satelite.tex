@@ -73,10 +73,17 @@ criterio del Sol o las nubes después de leer una noche: el resultado se recalcu
 archivos.
 \item \textbf{Nubes}: si $T_{13}$ en el sitio cae más de 5~K por debajo de una referencia despejada, ese instante se
 marca \emph{nublado}: las variaciones de $F$ vienen de las nubes, no de la turbulencia, y no se calcula su seeing ni entra
-en la tendencia. La referencia es, por defecto, \emph{la hora más despejada} de la serie. Si toda la noche estuvo
-nublada, esa hora también lo está y casi nada se marca: escribe entonces la $T_{13}$ de una noche despejada en el mismo
-sitio (en el OAN, unos 285~K). Con los archivos del Taller~3, la noche del 16 de octubre (20:00 a 20:50) tiene $T_{13}$
-entre 265 y 277~K: con la hora más despejada se marcan dos instantes; con 285~K, los seis.
+en la tendencia. La referencia \emph{automática} es, en el OAN, la $T_{13}$ de una noche despejada (284,8~K, el 15 de
+octubre de 2026) y, en otro sitio, \emph{la hora más despejada} de la serie. Esta última falla si toda la noche estuvo
+nublada, porque esa hora también lo está: escribe entonces la $T_{13}$ de una noche despejada en tu sitio. La referencia
+usada sale en el resumen de la serie. Con los archivos del Taller~3, la noche del 16 de octubre (20:00 a 20:50) tiene
+$T_{13}$ entre 265 y 277~K: en el OAN se marcan los seis instantes y no hay seeing, que es lo correcto, porque el método
+supone cielo despejado.
+\item \textbf{Pocos instantes}: si quedan menos de 5 instantes despejados, la recta de tendencia pasa casi por todos, la
+desviación $|F - F_{\text{tendencia}}|$ queda cerca de cero y el seeing saldría artificialmente bajo, así que no se
+calcula. Con la hora más despejada como referencia, la noche del 16 de octubre deja 4 instantes, que antes daban 0,2--1,7″,
+valores imposibles para Bogotá. Si quitas \campo{Descartar instantes con nubes}, se usan los seis y salen 1,5--4,9″, con
+un promedio de $(3{,}0\pm1{,}5)''$, dominados por las nubes.
 \item \textbf{Criterio del Sol}: \emph{Solo de noche} (Sol a más de 18° bajo el horizonte, el recomendado),
 \emph{Noche y crepúsculo} (Sol bajo el horizonte) o \emph{Todas las horas}. Las horas que no cumplen el criterio se leen
 y se muestran, pero no entran en la tendencia ni en el seeing.
@@ -84,7 +91,8 @@ y se muestran, pero no entran en la tendencia ni en el seeing.
 Al lado del criterio se ve el ángulo cenital del satélite desde tu sitio, $\theta$, y el factor
 $\Lambda(\theta) = \Lambda_0/\cos\theta$. Desde Bogotá, $\theta = 5{,}62°$. Si la serie usada dura menos de 2--3~horas,
 el resultado lo avisa: con pocas horas la recta de tendencia absorbe parte de la variación (lo mejor es de 18:30 a
-22:30 o más).
+22:30 o más). Estos avisos, y los de nubes y pocos instantes, salen en un recuadro arriba de la serie, porque cambian cómo
+se lee el seeing.
 
 \subsection{Cómo se leen los archivos}
 

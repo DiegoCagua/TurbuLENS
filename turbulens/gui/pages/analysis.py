@@ -788,6 +788,23 @@ OAN_HELP = (
 )
 
 
+EXP_HELP = (
+    "<b>Exposición de cada cuadro</b><br>Es el tiempo que el obturador deja entrar la luz en cada cuadro del video "
+    "(1/30 s = 33 ms, 1/60 s = 17 ms). Un DIMM profesional usa 5–10 ms: con exposiciones más largas el viento promedia "
+    "parte del movimiento de los puntos y el seeing medido sale <b>menor</b> que el real.<br><br><b>¿Cómo la obtengo?</b> "
+    "En la cámara, en el modo de video (velocidad de obturación). En las cámaras réflex y los celulares suele ser 1/30 o "
+    "1/60 s si no la fijaste.<br><br>Con este dato, Resultados avisa cuando la exposición es larga. Sin él, avisa si la "
+    "corrección de Tokovinin sube el seeing más de un 5 %."
+)
+
+MAIN_HELP = (
+    "<b>Valor principal del seeing</b><br><b>Medido</b>: el que sale directamente de la varianza del movimiento. "
+    "<b>Corregido por exposición</b>: el medido extrapolado a exposición cero con el método de Tokovinin (2002), "
+    "comparando cuadros sueltos con parejas de cuadros seguidos. <b>Automático</b>: el corregido cuando la exposición es "
+    "larga (10 ms o más, o una corrección de más del 5 %) y el medido en otro caso.<br><br>Los dos valores aparecen "
+    "siempre en Resultados, en el informe y en las exportaciones."
+)
+
 ALT_HELP = (
     "<b>Altura de la estrella</b><br>Es el ángulo entre el horizonte y la estrella en el momento de grabar: 0° en el "
     "horizonte y 90° justo encima de ti (el cenit).<br><br><b>¿Para qué sirve?</b> Cerca del horizonte la luz atraviesa más "
@@ -876,6 +893,16 @@ class ParamsPage(Page):
         self.alt.setFixedWidth(172)
         self.alt.setEnabled(False)
         self.alt_on.toggled.connect(lambda on: (self.alt.setEnabled(on), self._changed()))
+        self.exp_on = QCheckBox(tr("Conozco la exposición"))
+        self.exp_ms = self._dspin(0.1, 1000, 33.3, " ms", 1)
+        self.exp_ms.setFixedWidth(172)
+        self.exp_ms.setEnabled(False)
+        self.exp_on.toggled.connect(lambda on: (self.exp_ms.setEnabled(on), self._changed()))
+        self.main_val = QComboBox()
+        for k, t in (("medido", "Medido"), ("corregido", "Corregido por exposición"), ("auto", "Automático")):
+            self.main_val.addItem(tr(t), k)
+        self.main_val.setFixedWidth(172)
+        self.main_val.currentIndexChanged.connect(self._changed)
         f = QGridLayout()
         f.setHorizontalSpacing(12)
         f.setVerticalSpacing(8)
@@ -888,7 +915,17 @@ class ParamsPage(Page):
         f.addWidget(self.scale, 3, 1, Qt.AlignRight)
         f.addLayout(hbox(self.alt_on, HelpButton(ALT_HELP), "stretch", spacing=6), 4, 0)
         f.addWidget(self.alt, 4, 1, Qt.AlignRight)
+        f.addLayout(hbox(self.exp_on, HelpButton(EXP_HELP), "stretch", spacing=6), 5, 0)
+        f.addWidget(self.exp_ms, 5, 1, Qt.AlignRight)
+        f.addLayout(hbox(label("Valor principal del seeing", wrap=True), HelpButton(MAIN_HELP), "stretch", spacing=6), 6, 0)
+        f.addWidget(self.main_val, 6, 1, Qt.AlignRight)
         tel.add(f)
+        from ..platescale_dialog import HELP as SCALE_MEASURE_HELP
+
+        self.measure_b = button("Medir con un video enfocado…", slot=self._measure_scale,
+                                tip="Compara las estrellas de un video enfocado con un catálogo y mide la escala real "
+                                    "del montaje (con reductor, Barlow o recorte incluidos)")
+        tel.add(hbox(self.measure_b, HelpButton(SCALE_MEASURE_HELP), "stretch", spacing=6))
         calc = Card(kind="panel2", margins=(12, 10, 12, 10))
         self.cam = QComboBox()
         self._fill_cameras()
@@ -1021,6 +1058,10 @@ class ParamsPage(Page):
         self.alt_on.setChecked(p.altitude_deg is not None)
         if p.altitude_deg is not None:
             self.alt.setValue(p.altitude_deg)
+        self.exp_on.setChecked(p.exposure_ms is not None)
+        if p.exposure_ms is not None:
+            self.exp_ms.setValue(p.exposure_ms)
+        self.main_val.setCurrentIndex(max(0, self.main_val.findData(p.main_value)))
         self.save_on.setChecked(s.save_images)
         self.fmt.set_value(s.fmt)
         self.every.setValue(s.every_n)
@@ -1049,6 +1090,8 @@ class ParamsPage(Page):
         p.lambda_nm = self.lam.value()
         p.scale_arcsec_px = self._scale_value()
         p.altitude_deg = self.alt.value() if self.alt_on.isChecked() else None
+        p.exposure_ms = self.exp_ms.value() if self.exp_on.isChecked() else None
+        p.main_value = str(self.main_val.currentData() or "medido")
         bad = self.scale.text().strip() != "" and p.scale_arcsec_px is None
         self.scale.setProperty("invalid", bad)
         self.scale.style().unpolish(self.scale)
@@ -1184,6 +1227,22 @@ class ParamsPage(Page):
     def _use_calc(self):
         self.scale.setText(fnum(self._calc_v, 3))
 
+    def _measure_scale(self):
+        from ..platescale_dialog import PlateScaleDialog
+
+        guess = self._scale_value() or getattr(self, "_calc_v", None)
+        dlg = PlateScaleDialog(self, guess, self._effective_pixel(), self.focal.value())
+        if not dlg.exec() or dlg.result_scale is None:
+            return
+        r = dlg.result_scale
+        self.scale.setText(fnum(r.scale, 4).rstrip("0").rstrip(","))
+        self._setup = None  # la escala ya no sale de un montaje de Dispositivos
+        self._remember()
+        err = f" ± {fnum(r.scale_err, 4)}" if math.isfinite(r.scale_err) else ""
+        self._measured = (self._scale_value(), "✓ " + tr("Escala medida con {} estrellas del catálogo: {}{} ″/px ({}).").format(
+            r.n_matched, fnum(r.scale, 4), err, r.target))
+        self._sync_setup_msg()
+
     def _oan_devices(self):
         from ..oan import OanDevicesDialog
 
@@ -1285,6 +1344,10 @@ class ParamsPage(Page):
                 setattr(p, attr, float(v))
         if isinstance(d.get("scale"), (int, float)) and d["scale"] > 0:
             p.scale_arcsec_px = float(d["scale"])
+        if isinstance(d.get("exp"), (int, float)) and d["exp"] > 0:
+            p.exposure_ms = float(d["exp"])
+        if d.get("principal") in ("medido", "corregido", "auto"):
+            p.main_value = d["principal"]
         st = d.get("setup")
         if p.scale_arcsec_px and not isinstance(st, dict):
             self.oan_msg.setText(tr("D, B, λ y la escala son los de la última vez que usaste TurbuLENS."))
@@ -1316,7 +1379,8 @@ class ParamsPage(Page):
             self._setup = st = None  # la escala se cambió a mano: ya no es el montaje
         self._sync_setup_msg()
         self.main.settings.setValue("parametros/ultimos", json.dumps(
-            {"D": p.D_cm, "B": p.B_cm, "lam": p.lambda_nm, "scale": p.scale_arcsec_px, "setup": st}))
+            {"D": p.D_cm, "B": p.B_cm, "lam": p.lambda_nm, "scale": p.scale_arcsec_px, "setup": st,
+             "exp": p.exposure_ms, "principal": p.main_value}))
 
     def _sync_setup_msg(self):
         """El aviso del montaje (o de «los valores de la última vez») solo se ve mientras siga siendo cierto."""
@@ -1327,6 +1391,10 @@ class ParamsPage(Page):
             if ok:  # D y B pueden haber cambiado a mano: el texto muestra los de ahora
                 self.oan_msg.setText("✓ " + self._setup_text() + getattr(self, "_setup_extra", ""))
             self.oan_msg.setVisible(ok)
+        elif getattr(self, "_measured", None) is not None and self._measured[0] == p.scale_arcsec_px:
+            self.oan_msg.setText(self._measured[1])
+            self.oan_msg.setStyleSheet("")
+            self.oan_msg.setVisible(True)
         elif getattr(self, "_restored", None) is not None:
             same = (p.D_cm, p.B_cm, p.lambda_nm, p.scale_arcsec_px) == self._restored
             self.oan_msg.setVisible(same)
@@ -1965,25 +2033,46 @@ class ResultsPage(Page):
             r.video.get('name'), fmt_time(r.options.start / fps), fmt_time(r.options.stop / fps), miles(d.n_frames)))
         self.sub.setVisible(True)
         pal = theme.pal
-        q = quality_label(d.eps)
+        corr = d.main_kind == "corregido"
+        q = quality_label(d.eps_main)
         qcol = pal["good"] if q == "Excelente" else (pal["warn"] if q == "Aceptable" else (pal["bad"] if q == "Muy turbulento" else pal["muted"]))
         err = (f" <span style='font-size:16px'>± {fnum(d.eps_err, 2)}</span>"
-               if math.isfinite(getattr(d, "eps_err", float("nan"))) else "")
-        self.k_eps.set(fnum(d.eps, 2, "″") + err, q, qcol)
+               if math.isfinite(getattr(d, "eps_err", float("nan"))) and not corr else "")
+        self.k_eps.t.setText(tr("Seeing corregido por exposición") if corr else tr("Seeing estimado"))
+        self.k_eps.set(fnum(d.eps_main, 2, "″") + err, q, qcol)
         self.k_l.set(fnum(d.eps_l, 2, "″"), f"σ = {fnum(d.sigma_l_px, 3)} px")
         self.k_t.set(fnum(d.eps_t, 2, "″"), f"σ = {fnum(d.sigma_t_px, 3)} px")
         self.k_r0.set(fnum(d.r0_cm, 1, " cm"), "")
         sc = s.params.scale_arcsec_px
         self.k_sep.set(fnum(d.mean_sep_px, 2, " px"), tr("σ = {} px · {}″ en el cielo").format(
             fnum(d.std_sep_px, 3), fnum(d.mean_sep_px * sc, 2)) if sc else tr("σ = {} px").format(fnum(d.std_sep_px, 3)))
-        self.k_sd.set(fnum(d.eps_exp, 2, "″"), tr("r₁ entre cuadros seguidos = {}").format(fnum(d.corr_lag1, 2)))
+        if corr:  # el principal es el corregido: esta tarjeta muestra el medido
+            self.k_sd.t.setText(tr("Medido (sin corregir)"))
+            self.k_sd.set(fnum(d.eps, 2, "″") + (f" <span style='font-size:16px'>± {fnum(d.eps_err, 2)}</span>"
+                                                  if math.isfinite(d.eps_err) else ""),
+                          tr("r₁ entre cuadros seguidos = {}").format(fnum(d.corr_lag1, 2)))
+        else:
+            self.k_sd.t.setText(tr("Corregido por exposición"))
+            self.k_sd.set(fnum(d.eps_exp, 2, "″"), tr("r₁ entre cuadros seguidos = {}").format(fnum(d.corr_lag1, 2)))
         pct = 100 * d.n_used / max(1, d.n_frames)
         self.k_n.set(miles(d.n_used), tr("{} % del tramo · {} sin detección").format(fnum(pct, 1), miles(d.n_frames - d.n_detected)))
-        self.k_z.set(fnum(d.eps_zenith, 2, "″"), tr("masa de aire {}").format(fnum(d.airmass, 2)) if math.isfinite(d.airmass) else "indica la altura en Parámetros")
+        self.k_z.set(fnum(d.eps_main_zenith, 2, "″"), tr("masa de aire {}").format(fnum(d.airmass, 2)) if math.isfinite(d.airmass) else "indica la altura en Parámetros")
         notes = []
         if not sc:
             notes.append(tr("<b>Falta la escala de placa:</b> ingrésala en Parámetros para obtener el seeing en segundos de "
                             "arco. El resultado se recalcula al instante, sin volver a procesar."))
+        if sc and d.exposure_long and math.isfinite(d.eps_exp):
+            ex = s.params.exposure_ms
+            why = (tr("la exposición de cada cuadro ({} ms) es más larga que los 10 ms de un DIMM profesional").format(fnum(ex, 1))
+                   if ex is not None and ex >= 10 else
+                   tr("la corrección por exposición sube el seeing un {} %").format(fnum(d.exp_bias_pct, 0)))
+            if corr:
+                notes.append(tr("<b>Valor principal corregido por exposición</b> ({}): {}″. El medido, sin corregir, es {}″. "
+                                "Lo puedes cambiar en Parámetros.").format(why, fnum(d.eps_exp, 2), fnum(d.eps, 2)))
+            else:
+                notes.append(tr("<b>Exposición larga:</b> {}. El viento promedia parte del movimiento en cada cuadro y el "
+                                "seeing medido ({}″) sale bajo; corregido por exposición es {}″. En Parámetros puedes "
+                                "usar el corregido como valor principal.").format(why, fnum(d.eps, 2), fnum(d.eps_exp, 2)))
         if r.notes:
             notes += [pipeline.note_text(n, tr) for n in r.notes]
         if r.cancelled:
@@ -2282,7 +2371,8 @@ class HistoryPage(Page):
         from ...core.dimm import DimmParams
 
         s.params = DimmParams(D_cm=r.get("D_cm") or 2.5, B_cm=r.get("B_cm") or 14, lambda_nm=r.get("lambda_nm") or 550,
-                              scale_arcsec_px=r.get("scale"), altitude_deg=r.get("altitude"))
+                              scale_arcsec_px=r.get("scale"), altitude_deg=r.get("altitude"),
+                              exposure_ms=r.get("exposure_ms"), main_value=r.get("main_value") or "medido")
         if "preview_frames" in arrs and "preview_rows" in arrs:
             res.preview_frames = arrs["preview_frames"]
             res.preview_rows = arrs["preview_rows"]

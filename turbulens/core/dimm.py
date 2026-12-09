@@ -38,6 +38,11 @@ import numpy as np
 from . import stats
 
 ARCSEC_PER_RAD = 206264.80624709636
+# Exposición de cada cuadro a partir de la cual el viento promedia parte del movimiento (un DIMM profesional usa
+# 5–10 ms). Sin el dato, se avisa si la corrección de Tokovinin sube el seeing más de EXP_BIAS_WARN_PCT.
+LONG_EXPOSURE_MS = 10.0
+EXP_BIAS_WARN_PCT = 5.0
+MAIN_VALUES = ("medido", "corregido", "auto")  # qué seeing es el principal
 
 
 def k_coefficients(b: float) -> tuple[float, float]:
@@ -65,6 +70,8 @@ class DimmParams:
     lambda_nm: float = 550.0     # longitud de onda efectiva
     scale_arcsec_px: Optional[float] = None  # escala de placa (″/px)
     altitude_deg: Optional[float] = None     # altura de la estrella sobre el horizonte
+    exposure_ms: Optional[float] = None      # exposición de cada cuadro (ms), si se conoce
+    main_value: str = "medido"               # medido, corregido (por exposición) o auto (el corregido si es larga)
 
     def valid_geometry(self) -> bool:
         return self.D_cm > 0 and self.B_cm > self.D_cm and self.lambda_nm > 0
@@ -106,6 +113,13 @@ class DimmResult:
     # Incertidumbre estadística (1 σ) del seeing: la de estimar una varianza con los cuadros usados, contando que
     # los cuadros seguidos no son del todo independientes. No incluye errores de escala, foco o exposición.
     eps_err: float = float("nan")
+    # Exposición: cuánto sube el seeing con la corrección (%) y si la exposición es larga (por el dato o por esa subida)
+    exp_bias_pct: float = float("nan")
+    exposure_long: bool = False
+    # Valor principal (el medido o el corregido por exposición, según DimmParams.main_value)
+    eps_main: float = float("nan")
+    eps_main_zenith: float = float("nan")
+    main_kind: str = "medido"
     # Arreglos por cuadro (no se guardan en la tabla del historial)
     arrays: dict = field(default_factory=dict, repr=False)
 
@@ -296,4 +310,21 @@ def analyze(meas: np.ndarray, params: DimmParams, clip_k: float = 5.0) -> DimmRe
     if math.isfinite(res.eps_l) and math.isfinite(res.eps_t):
         rel = seeing_rel_error(res.n_used, res.corr_lag1)
         res.eps_err = rel * math.hypot(res.eps_l, res.eps_t) / 2  # error de la media de dos valores casi independientes
+    apply_main_value(res, params)
+    return res
+
+
+def apply_main_value(res: DimmResult, params: DimmParams) -> DimmResult:
+    """Marca si la exposición es larga y elige el seeing principal (medido o corregido por exposición)."""
+    if math.isfinite(res.eps) and math.isfinite(res.eps_exp) and res.eps > 0:
+        res.exp_bias_pct = 100.0 * (res.eps_exp / res.eps - 1.0)
+    exp = params.exposure_ms
+    res.exposure_long = bool((exp is not None and exp >= LONG_EXPOSURE_MS)
+                             or (math.isfinite(res.exp_bias_pct) and res.exp_bias_pct >= EXP_BIAS_WARN_PCT))
+    mode = params.main_value if params.main_value in MAIN_VALUES else "medido"
+    corr = mode == "corregido" or (mode == "auto" and res.exposure_long)
+    if corr and math.isfinite(res.eps_exp):
+        res.eps_main, res.eps_main_zenith, res.main_kind = res.eps_exp, res.eps_exp_zenith, "corregido"
+    else:
+        res.eps_main, res.eps_main_zenith, res.main_kind = res.eps, res.eps_zenith, "medido"
     return res

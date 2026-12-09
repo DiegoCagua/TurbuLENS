@@ -26,7 +26,7 @@ FIELDS = [
     ("mean_sep_px", "REAL"), ("median_sep_px", "REAL"), ("std_sep_px", "REAL"),
     ("sigma_l_px", "REAL"), ("sigma_t_px", "REAL"),
     ("eps_l", "REAL"), ("eps_t", "REAL"), ("eps", "REAL"), ("eps_zenith", "REAL"), ("r0_cm", "REAL"), ("eps_exp", "REAL"), ("corr_lag1", "REAL"),
-    ("eps_err", "REAL"),
+    ("eps_err", "REAL"), ("exposure_ms", "REAL"), ("main_value", "TEXT"),
     ("D_cm", "REAL"), ("B_cm", "REAL"), ("lambda_nm", "REAL"), ("scale", "REAL"), ("altitude", "REAL"),
     ("roi", "TEXT"), ("out_dir", "TEXT"), ("notes", "TEXT"), ("data_file", "TEXT"), ("modo", "TEXT"),
 ]

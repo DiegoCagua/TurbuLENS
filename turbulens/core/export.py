@@ -44,12 +44,17 @@ SUMMARY_LABELS = [
     ("sigma_t_px", "σ transversal (px)"),
     ("eps_l", "Seeing longitudinal (″)"),
     ("eps_t", "Seeing transversal (″)"),
-    ("eps", "Seeing (″)"),
+    ("eps_main", "Seeing principal (″)"),
+    ("main_kind", "Valor principal (medido o corregido por exposición)"),
+    ("eps", "Seeing medido (″)"),
     ("eps_err", "Incertidumbre estadística del seeing, 1 σ (″)"),
     ("eps_zenith", "Seeing en el cenit (″)"),
     ("eps_exp", "Seeing corregido por exposición (″)"),
     ("eps_exp_zenith", "Seeing corregido por exposición, en el cenit (″)"),
     ("corr_lag1", "Correlación r entre cuadros seguidos"),
+    ("exp_bias_pct", "Subida del seeing con la corrección por exposición (%)"),
+    ("exposure_long", "Exposición larga"),
+    ("exposure_ms", "Exposición de cada cuadro (ms)"),
     ("r0_cm", "Parámetro de Fried r0 (cm)"),
     ("corr_lt", "Correlación r longitudinal–transversal"),
     ("corr_spots_l", "Correlación r entre los dos spots (longitudinal)"),
@@ -83,7 +88,7 @@ def summary_record(res, dimm: DimmResult, params: DimmParams) -> dict:
 
     d = {k: _clean(v) for k, v in dimm.summary_dict().items()}
     d.update({k: _clean(v) for k, v in params.to_dict().items()})
-    d["calidad"] = quality_label(dimm.eps)
+    d["calidad"] = quality_label(dimm.eps_main if math.isfinite(dimm.eps_main) else dimm.eps)
     d["video"] = res.video.get("name") if isinstance(res.video, dict) else ""
     d["tramo"] = f"{res.options.start}–{res.options.stop}"
     d["fecha_analisis"] = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")

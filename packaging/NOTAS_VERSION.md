@@ -1,22 +1,32 @@
-## TurbuLENS 1.7.1
+## TurbuLENS 1.8.0
 
 Descarga el archivo de tu sistema, descomprímelo y abre TurbuLENS: no hay que instalar nada más. Funciona en **español, inglés y portugués**.
 
 | Sistema | Archivo | Se abre con |
 |---|---|---|
-| Windows 10/11 (64 bits) | `TurbuLENS-v1.7.1-Windows-x64.zip` | `TurbuLENS.exe` |
-| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.7.1-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
-| Mac con Intel | `TurbuLENS-v1.7.1-macOS-Intel.zip` | `TurbuLENS.app` |
-| Linux (64 bits) | `TurbuLENS-v1.7.1-Linux-x64.tar.gz` | `TurbuLENS` |
+| Windows 10/11 (64 bits) | `TurbuLENS-v1.8.0-Windows-x64.zip` | `TurbuLENS.exe` |
+| Mac con Apple Silicon (M1, M2, M3, M4…) | `TurbuLENS-v1.8.0-macOS-AppleSilicon.zip` | `TurbuLENS.app` |
+| Mac con Intel | `TurbuLENS-v1.8.0-macOS-Intel.zip` | `TurbuLENS.app` |
+| Linux (64 bits) | `TurbuLENS-v1.8.0-Linux-x64.tar.gz` | `TurbuLENS` |
 
 ### En esta versión
-Probada con los archivos reales del Taller 3 (imágenes de Altair con el CGE Pro 1100 y la ST-2000XM, GOES-19 del 16 de octubre y el video de Altair de 8484 cuadros).
+Revisión con los resultados del artículo para eSpectra y del Taller 3.
 
-- **Medir todas las estrellas**: el umbral de detección usa el fondo y el ruido de cada zona de la imagen. Antes, el halo de Altair se llenaba de falsas detecciones que dejaban fuera, por «vecinas», a casi todas las estrellas reales (en `clear7` se medían 40; ahora, 102).
-- **Píxeles calientes y rayos cósmicos**: un pico sin luz en los píxeles vecinos ya no se toma por estrella. En una imagen sin dark restado (`clear9nad`) el FWHM salía de 0,4 px; ahora, 1,9 px, como en las demás. El resultado dice cuántos píxeles sueltos se ignoraron.
-- **Satélite, nubes**: nueva referencia despejada para T13. Por defecto sigue siendo la hora más despejada de la serie; si toda la noche estuvo nublada (como el 16 de octubre), se escribe la T13 de una noche despejada (≈ 285 K en el OAN) y los instantes nublados se marcan todos.
-- **Satélite, recálculo**: después de leer una noche, cambiar Λ₀, z, λ, el criterio del Sol o las nubes recalcula al momento, sin volver a leer los archivos.
-- **Satélite, textos**: la tarjeta «Seeing desde el satélite» ya no deja media fila vacía; la nota de la tendencia cuenta instantes, no horas, y avisa claramente si no queda ningún instante despejado.
+**Escala de placa medida con las estrellas**
+- Nuevo **Medir con un video enfocado…** en Parámetros. Se graban unos 3 s con las estrellas enfocadas, con el mismo montaje del DIMM y antes de poner la máscara; TurbuLENS detecta las estrellas y las compara con un catálogo de 2,55 millones de estrellas (AT-HYG 3.2: Tycho-2 y Gaia DR3) que viene incluido, llevado a la fecha de la grabación con el movimiento propio.
+- Da la escala con su incertidumbre (dispersión entre bloques de cuadros), la rotación, si la imagen está espejada y la **focal efectiva**, que dice si había un reductor o una Barlow. Con las imágenes de la cúpula del 16 de octubre da 1,6945 ± 0,0004″/px con 13 estrellas, lo mismo que la astrometría del taller (el CGE Pro 1100 trabajaba a 1801 mm y no a 2800 mm).
+- Acepta videos (MOV, MP4, AVI, SER…) e imágenes (FITS, PNG, TIFF, JPG).
+
+**Tiempo de exposición**
+- En Parámetros se puede escribir la **exposición de cada cuadro**. Resultados avisa cuando es larga (10 ms o más, o si la corrección de Tokovinin sube el seeing más de un 5 %), con el seeing medido y el corregido.
+- Nueva opción **Valor principal del seeing**: medido (como hasta ahora), corregido por exposición o automático (el corregido cuando la exposición es larga). Los dos valores salen siempre en las exportaciones, el historial y el informe.
+
+**Satélite**
+- La referencia despejada de T13 es ahora **automática**: en el OAN, 284,8 K (la noche despejada del 15 de octubre); en otro sitio, la hora más despejada de la serie. La noche nublada del 16 de octubre queda nublada en sus seis instantes.
+- Si quedan **menos de 5 instantes despejados**, no se calcula el seeing: la recta de tendencia pasaba casi por todos y daba valores imposibles para Bogotá (0,2–1,7″ esa noche).
+- Los avisos de nubes, series cortas y pocos instantes salen en un recuadro arriba de la serie, y el resumen dice qué referencia se usó.
+
+Lo que trajo la 1.7.1 (prueba con los archivos reales del Taller 3): medir todas las estrellas con fondo y ruido locales, píxeles calientes y rayos cósmicos ignorados, referencia despejada de T13 y recálculo al momento en el modo satélite.
 
 Lo que trajo la 1.7.0 (revisión completa de la experiencia de uso):
 
@@ -118,4 +128,4 @@ Lo que trajo la 1.5 (en la 1.5.1 se sumó **José Alejandro López Hernández** 
 
 La primera vez, Windows puede mostrar «Windows protegió su PC»: pulsa *Más información → Ejecutar de todas formas*. En Mac, abre la app con clic derecho → *Abrir*.
 
-Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.7.1) [Software]. https://github.com/DiegoCagua/TurbuLENS
+Cómo citar: Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., & López Hernández, J. A. (2026). *TurbuLENS* (versión 1.8.0) [Software]. https://github.com/DiegoCagua/TurbuLENS

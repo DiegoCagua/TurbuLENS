@@ -340,13 +340,13 @@ class GoesPage(Page):
         self.cloud_k.setDecimals(1)
         self.cloud_k.setSuffix(" K")
         self.cloud_k.setValue(float(st.value("goes/nubes_k", ss.CLOUD_DROP_K)))
-        # Referencia despejada: el máximo de la noche sirve si al menos una hora estuvo despejada; si toda la noche
-        # estuvo nublada, hace falta la T13 de una noche despejada en el mismo sitio.
+        # Referencia despejada: en un sitio conocido (el OAN) se usa su T13 de una noche despejada; en otro sitio, el
+        # máximo de la noche, que sirve si al menos una hora estuvo despejada.
         self.t13_ref = DecSpin()
         self.t13_ref.setRange(0, 330)
         self.t13_ref.setDecimals(1)
         self.t13_ref.setSuffix(" K")
-        self.t13_ref.setSpecialValueText(tr("la hora más despejada"))
+        self.t13_ref.setSpecialValueText(tr("automática"))
         self.t13_ref.setValue(float(st.value("goes/nubes_ref", 0.0)))
         self.crit = QComboBox()
         for k, (lim, txt) in ss.SUN_CRITERIA.items():
@@ -375,9 +375,11 @@ class GoesPage(Page):
             "despejado y la de las nubes cuando las hay, que son más frías. Si T13 en el sitio cae varios kelvin por "
             "debajo de la referencia despejada, ese instante se marca como nublado: las variaciones de F vienen de las "
             "nubes y no de la turbulencia, así que no se calcula su seeing ni entra en la tendencia.<br><br>"
-            "La referencia es, por defecto, <b>la hora más despejada</b> de la serie. Si toda la noche estuvo nublada, "
-            "esa hora también lo está y nada se marca: escribe entonces la T13 de una noche despejada en el mismo "
-            "sitio (en el OAN, unos 285 K).")), spacing=6), 3, 1)
+            "La referencia <b>automática</b> es, en el OAN, la T13 de una noche despejada (284,8 K, 15 de octubre de "
+            "2026) y, en otro sitio, la hora más despejada de la serie. Esta última falla si toda la noche estuvo "
+            "nublada, porque esa hora también lo está: escribe entonces la T13 de una noche despejada en tu sitio.<br><br>"
+            "Si quedan menos de 5 instantes despejados, la recta de tendencia pasa casi por todos y el seeing saldría "
+            "artificialmente bajo, así que no se calcula.")), spacing=6), 3, 1)
         self.sp.add(sg)
         self.lay.addWidget(self.sp)
 
@@ -404,6 +406,12 @@ class GoesPage(Page):
 
         # ------------------------------------------------------------ serie de la noche
         self.series_card = Card("Serie de la noche", margins=(12, 10, 12, 10))
+        # Avisos que cambian cómo leer el seeing (nubes, serie corta): arriba y a la vista, no al pie de la tabla.
+        self.series_warn = Card(kind="soft", margins=(12, 8, 12, 8))
+        self.series_warn_lbl = label("", wrap=True)
+        self.series_warn.add(self.series_warn_lbl)
+        self.series_warn.setVisible(False)
+        self.series_card.add(self.series_warn)
         r = QHBoxLayout()
         r.setSpacing(12)
         self.c_seeing = charts.ChartWidget(min_h=260)
@@ -918,11 +926,14 @@ class GoesPage(Page):
                 txt = tr("Tendencia: {} con {} instantes usados · θ = {}° · z = {} km · λ = {} nm.").format(
                     tr(self.method), n_used, num(self.params.theta, 2), num(self.params.z_km, 1),
                     integer(self.params.lambda_nm))
-            if 0 < n_used < 3:
-                txt += " " + tr("Con menos de 3 instantes despejados de noche no se puede ajustar la tendencia: amplía el "
-                                "intervalo.")
-            for tpl, args in ss.series_warnings(self.instants):
-                txt += " " + tr(tpl).format(*[num(a, 1) if isinstance(a, float) else a for a in args])
+            if self.params.cloud_check:
+                ref, src = ss.clear_reference(inst, self.params)
+                if math.isfinite(ref):
+                    txt += " " + tr("Referencia despejada: T13 = {} K ({}).").format(num(ref, 1), tr(src))
+            warns = [tr(tpl).format(*[num(a, 1) if isinstance(a, float) else a for a in args])
+                     for tpl, args in ss.series_warnings(self.instants)]
+            self.series_warn_lbl.setText("<br>".join(f"<b>⚠</b> {w}" for w in warns))
+            self.series_warn.setVisible(bool(warns))
             if okp.any():
                 txt += " " + tr("Seeing: mediana {}″, de {}″ a {}″.").format(
                     num(float(np.nanmedian(see[okp])), 2), num(float(np.nanmin(see[okp])), 2), num(float(np.nanmax(see[okp])), 2))
@@ -941,6 +952,7 @@ class GoesPage(Page):
                                                  legend=False, empty="" if ok.any() else tr("Sin datos.")))
             self.c_f.set_spec(ChartSpec(title="Seeing", empty=tr("Activa «Calcular el seeing» para ver F y su tendencia.")))
             self.series_msg.setText("")
+            self.series_warn.setVisible(False)
 
     def _instant_selected(self):
         rows = self.stable.selectionModel().selectedRows() if self.stable.selectionModel() else []

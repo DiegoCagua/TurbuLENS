@@ -514,8 +514,13 @@ def test_satellite_recalculating_the_same_night_updates_its_folder(app, tmp_path
 
 
 def test_satellite_clear_sky_reference_and_instant_recalculation(app, tmp_path):
-    """Como la noche del 16 de octubre del Taller 3: nublada de principio a fin. Con el máximo de la noche como
-    referencia casi nada se marca; con la T13 de una noche despejada, todo. Y cambiar un valor recalcula solo."""
+    """Como la noche del 16 de octubre del Taller 3: nublada de principio a fin. En el OAN la referencia automática es
+    la T13 de una noche despejada (284,8 K) y todo queda nublado; con el máximo de la noche quedan 4 instantes, muy pocos
+    para la tendencia, y no se calcula un seeing artificialmente bajo. Cambiar un valor recalcula solo."""
+    import math
+
+    from PySide6.QtWidgets import QApplication
+
     from turbulens.core import satseeing as ss
 
     class R:
@@ -529,9 +534,11 @@ def test_satellite_clear_sky_reference_and_instant_recalculation(app, tmp_path):
     w = _window(tmp_path)
     w.set_mode("satelite")
     pg = w.page_by_key["goes"]
+    pg._oan()
     pg.folder = str(tmp_path / "sat")
     os.makedirs(pg.folder)
     pg.seeing_cb.setChecked(True)
+    pg.cloud_cb.setChecked(True)
     pg.t13_ref.setValue(0)
     tz = dt.timezone(dt.timedelta(hours=-5))
     inst = []
@@ -540,15 +547,25 @@ def test_satellite_clear_sky_reference_and_instant_recalculation(app, tmp_path):
         inst.append(ss.SatInstant(local=loc, utc=loc.astimezone(UTC),
                                   readings={9: R(240.8 + 0.6 * k, 9), 13: R(v, 13), 16: R(253.0 + 2 * k, 16)}))
     pg.show_instants(inst)
-    assert sum(i.cloudy for i in pg.instants) == 2
-    assert pg.t13_ref.text() == "la hora más despejada"
-    from PySide6.QtWidgets import QApplication
+    assert pg.t13_ref.text() == "automática"
+    assert all(i.cloudy for i in pg.instants)  # referencia del OAN: 284,8 K
+    assert not pg.series_warn.isHidden() and "nubes" in pg.series_warn_lbl.text()
 
-    pg.t13_ref.setValue(284.8)  # una noche despejada en el OAN
-    t0 = time.time()
-    while time.time() - t0 < 3 and not all(i.cloudy for i in pg.instants):
-        QApplication.processEvents()
-        time.sleep(0.02)
-    assert all(i.cloudy for i in pg.instants)  # se recalculó sin volver a leer los archivos
+    def wait(cond):
+        t0 = time.time()
+        while time.time() - t0 < 3 and not cond():
+            QApplication.processEvents()
+            time.sleep(0.02)
+
+    pg.t13_ref.setValue(276.5)  # la hora más despejada de la serie: solo 2 nublados
+    wait(lambda: sum(i.cloudy for i in pg.instants) == 2)
+    assert sum(i.cloudy for i in pg.instants) == 2
+    # Quedan 4 instantes: la recta pasaría casi por todos, así que no hay seeing (antes daba 0,2–1,7″)
+    assert not any(math.isfinite(i.seeing) for i in pg.instants)
+    assert "Solo 4 instantes" in pg.series_warn_lbl.text()
+    pg.cloud_cb.setChecked(False)  # los seis: como en el Taller 3, 1,5–4,9″
+    wait(lambda: sum(math.isfinite(i.seeing) for i in pg.instants) == 6)
+    see = [i.seeing for i in pg.instants]
+    assert all(math.isfinite(v) and v > 0 for v in see)
     assert len(os.listdir(pg.folder)) == 1
     w.close()

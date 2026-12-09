@@ -68,12 +68,17 @@ def run(argv: list[str]) -> int:
     proj = goes.Projection(h=42164160.0, r_eq=6378137.0, r_pol=6356752.31414, lon0=-75.0, x0=-0.151844, dx=5.6e-5,
                            y0=0.151844, dy=-5.6e-5, nx=5424, ny=5424)
     goes_ok = abs(proj.scan_angles(33.846162, -84.690932)[0] + 0.024052) < 1e-5
+    # Escala de placa por astrometría: el catálogo de estrellas tiene que viajar en el ejecutable
+    from .core import platescale as ps
+
+    alt = ps.find_named("Altair")
+    star_ok = alt is not None and ps.catalog()[0].size > 2_000_000 and ps.cone(alt[1], alt[2], 0.3).size > 20
     summary = {"version": __version__, "video": r.info.name, "codec": r.info.codec, "frames": int(res.meas.size),
                "detected": d.n_detected, "saved_images": res.n_saved, "sigma_px": round(d.std_sep_px, 4),
-               "seeing_arcsec": round(d.eps, 3), "exported_files": len(files), "calibration": cal_ok, "goes": goes_ok,
+               "seeing_arcsec": round(d.eps, 3), "exported_files": len(files), "calibration": cal_ok, "goes": goes_ok, "star_catalog": star_ok,
                "out": out}
     print(json.dumps(summary, ensure_ascii=False))
-    ok = d.n_detected > 0.9 * res.meas.size and len(files) >= 10 and cal_ok and goes_ok
+    ok = d.n_detected > 0.9 * res.meas.size and len(files) >= 10 and cal_ok and goes_ok and star_ok
     print("AUTOPRUEBA OK" if ok else "AUTOPRUEBA FALLÓ")
     return 0 if ok else 1
 

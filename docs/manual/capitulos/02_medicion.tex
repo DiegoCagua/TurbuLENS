@@ -156,6 +156,10 @@ D5600 y la máscara del grupo.}
 \item \boton{Calcular…} abre la calculadora de la escala de placa; empieza cerrada y el resultado va en el campo de al
 lado.
 \item \campo{Conozco la altura de la estrella}: para el seeing en el cenit.
+\item \campo{Conozco la exposición}: la exposición de cada cuadro, en ms (sección~\ref{sec:exposicion}).
+\item \campo{Valor principal del seeing}: \emph{Medido}, \emph{Corregido por exposición} o \emph{Automático}.
+\item \boton{Medir con un video enfocado…} mide la escala real del montaje con las estrellas de un video enfocado y un
+catálogo (sección~\ref{sec:escala_video}).
 \item \campo{Guardar los cuadros como imágenes}.
 \item Formato de los cuadros: PNG, TIFF de 16 bits, JPG, NumPy o FITS, y cada cuántos cuadros se guarda uno.
 \item Carpeta de salida y espacio que van a ocupar.
@@ -177,6 +181,7 @@ $D$, diámetro de cada orificio & 0,1 a 100~cm & 2,5 a 5~cm\\
 $B$, separación entre centros & 0,2 a 300~cm, y mayor que $D$ & 10 a 20~cm\\
 $\lambda$, longitud de onda & 300 a 1100~nm & 550~nm (visible); 650~nm con filtro rojo\\
 Altura de la estrella & 5° a 90° & la del momento de grabar\\
+Exposición de cada cuadro & 0,1 a 1000~ms & 33~ms (1/30~s) o 17~ms (1/60~s)\\
 \bottomrule
 \end{tabular}
 \caption{Datos de la máscara y de la observación.}
@@ -195,8 +200,9 @@ del 10\,\% en la escala da un error del 12\,\% en el seeing. Hay tres maneras de
 \item \textbf{Con la calculadora} (\boton{Calcular…}): elige la cámara o escribe el ancho del sensor, indica si es una
 \campo{Cámara de fotos o celular} o una \campo{Cámara astronómica}, escribe la focal del telescopio y pulsa
 \boton{Usar}. La calculadora muestra la cuenta completa, con el píxel efectivo del video.
-\item \textbf{Midiéndola con el cielo}, con una estrella doble o dejando que una estrella cruce la imagen
-(sección~\ref{sec:medir_escala}). Es lo más exacto.
+\item \textbf{Midiéndola con el cielo}: con \boton{Medir con un video enfocado…} (sección~\ref{sec:escala_video}), con
+una estrella doble o dejando que una estrella cruce la imagen (sección~\ref{sec:medir_escala}). Es lo más exacto, porque
+incluye el reductor, la Barlow o el recorte que tenga el montaje.
 \end{enumerate}
 
 \begin{capturam}[0.72\linewidth]{parametros_calculadora}{La calculadora de la escala de placa. Con la Nikon D5600, el
@@ -365,7 +371,17 @@ $r_1$, la correlación del movimiento entre un cuadro y el siguiente:
 mejor estimación. Es lo normal con cámaras de fotos y celulares.
 \end{itemize}
 Es una estimación: supone que la exposición dura casi lo mismo que un cuadro, y con correcciones grandes su error
-también crece. Para medir sin corrección, graba con la exposición más corta que deje ver bien los dos puntos
+también crece.
+
+\textbf{El aviso de exposición larga.} Si en \menu{Parámetros} marcas \campo{Conozco la exposición} y escribes 10~ms o más,
+o si la corrección sube el seeing más de un 5~\%, \menu{Resultados} lo avisa arriba: dice por qué la exposición es larga,
+el seeing medido y el corregido.
+
+\textbf{El valor principal.} En \menu{Parámetros}, \campo{Valor principal del seeing} decide qué número va en la tarjeta
+grande, en la calidad del cielo y en el informe: \emph{Medido} (el predeterminado), \emph{Corregido por exposición} o
+\emph{Automático}, que usa el corregido solo cuando la exposición es larga. Cuando el principal es el corregido, la
+tarjeta grande se llama \campo{Seeing corregido por exposición} y la de al lado muestra el \campo{Medido (sin corregir)}.
+Los dos valores van siempre en las exportaciones (\codigo{eps\_main} es el principal) y en el historial. Para medir sin corrección, graba con la exposición más corta que deje ver bien los dos puntos
 (1/250~s o menos) y, si puedes, con una cámara astronómica a más cuadros por segundo.
 
 \subsection{Las gráficas}

@@ -61,3 +61,60 @@ def make_video(path: str, n=600, fps=60, w=640, h=400, codec="ffv1", ring=0.0, s
         for pkt in st.encode():
             out.mux(pkt)
     return p1, p2
+
+
+def star_field(ra0, dec0, scale, rot_deg=30.0, mirrored=False, w=640, h=480, epoch=2026.5, fwhm_px=2.4,
+               zero_mag=12.6, sky=12.0, noise=2.0, jitter=0.25, drift=(0.0, 0.0), n=1, seed=3, saturate=255.0):
+    """Cuadros de un campo de estrellas real (catálogo de TurbuLENS) con escala, rotación y espejo conocidos.
+
+    La estrella (ra0, dec0) queda en el centro. Una estrella de magnitud ``zero_mag`` tiene un pico de unas 10
+    unidades sobre el fondo; las más brillantes se saturan en ``saturate``. Devuelve una lista de cuadros float.
+    """
+    from turbulens.core import platescale as ps
+
+    rng = np.random.default_rng(seed)
+    radius = np.hypot(w, h) * scale / 3600.0
+    idx = ps.cone(ra0, dec0, radius)
+    ra, dec, mag = ps.catalog_at(idx, epoch)
+    xi, eta = ps.gnomonic(ra, dec, ra0, dec0)
+    th = np.radians(rot_deg)
+    par = -1.0 if mirrored else 1.0
+    # ξ = s(cos θ·x − sin θ·p·y), η = s(sin θ·x + cos θ·p·y)  →  invertir
+    a, b = scale * np.cos(th), scale * np.sin(th)
+    M = np.array([[a, -b * par], [b, a * par]])
+    pxy = np.linalg.solve(M, np.vstack([xi, eta])).T + [w / 2.0, h / 2.0]
+    sig = fwhm_px / 2.3548
+    amp = 10.0 * 10 ** (-0.4 * (mag - zero_mag))
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    keep = (pxy[:, 0] > -10) & (pxy[:, 0] < w + 10) & (pxy[:, 1] > -10) & (pxy[:, 1] < h + 10) & (amp > 0.5)
+    pxy, amp = pxy[keep], amp[keep]
+    frames = []
+    for k in range(n):
+        off = np.array(drift) * k + jitter * rng.standard_normal(2)
+        img = sky + noise * rng.standard_normal((h, w))
+        for (x, y), A in zip(pxy + off, amp):
+            x0, x1 = int(max(0, x - 6 * sig - 3)), int(min(w, x + 6 * sig + 4))
+            y0, y1 = int(max(0, y - 6 * sig - 3)), int(min(h, y + 6 * sig + 4))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            img[y0:y1, x0:x1] += A * np.exp(-((xx[y0:y1, x0:x1] - x) ** 2 + (yy[y0:y1, x0:x1] - y) ** 2) / (2 * sig * sig))
+        frames.append(np.clip(img, 0, saturate))
+    return frames
+
+
+def write_video(path, frames, fps=30, codec="mpeg4"):
+    import av
+
+    h, w = frames[0].shape
+    with av.open(path, "w") as o:
+        st = o.add_stream(codec, rate=fps)
+        st.width, st.height, st.pix_fmt = w, h, "yuv420p"
+        if codec == "mpeg4":
+            st.bit_rate = 8_000_000
+        for f in frames:
+            g = np.clip(f, 0, 255).astype("uint8")
+            for p in st.encode(av.VideoFrame.from_ndarray(np.stack([g] * 3, -1), format="rgb24")):
+                o.mux(p)
+        for p in st.encode():
+            o.mux(p)
+    return path

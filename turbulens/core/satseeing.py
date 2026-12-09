@@ -47,6 +47,15 @@ LAMBDA_PRESETS = {
 }
 CLOUD_DROP_K = 5.0  # T13 tantos kelvin por debajo de la referencia despejada = nublado
 MIN_SERIES_HOURS = 2.5
+# Con menos instantes despejados la recta de tendencia pasa casi por todos ellos, la desviación |F − F_tendencia| queda
+# casi en cero y el seeing sale artificialmente bajo (la noche nublada del 16 oct 2026 en el OAN dio 0,2–1,7″ con 4).
+MIN_TREND_POINTS = 5
+# T13 de referencia con cielo despejado en sitios conocidos: (latitud, longitud, kelvin, de dónde sale). Se usa cuando
+# la referencia está en «automática» y el sitio queda a menos de KNOWN_SITE_KM; en otro sitio, la hora más despejada.
+KNOWN_CLEAR_T13 = {
+    "OAN": (4.6386, -74.0846, 284.8, "OAN, noche despejada del 15 oct 2026"),
+}
+KNOWN_SITE_KM = 10.0
 SEEING_CHANNELS = (9, 13, 16)
 GOES_EAST_LON = -75.2  # posición real de GOES-16/19 (la proyección de los archivos usa −75,0)
 
@@ -82,6 +91,16 @@ def sun_altitude_deg(when: dt.datetime, lat: float, lon: float) -> float:
     ha = math.radians(gmst + lon) - ra
     phi = math.radians(lat)
     return math.degrees(math.asin(math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(ha)))
+
+
+def known_clear_t13(lat: float, lon: float) -> Optional[tuple[float, str]]:
+    """T13 despejada de un sitio conocido cercano a (lat, lon): (kelvin, origen), o None."""
+    for name, (la, lo, t, src) in KNOWN_CLEAR_T13.items():
+        dy = (lat - la) * 111.2
+        dx = (lon - lo) * 111.2 * math.cos(math.radians(la))
+        if math.hypot(dx, dy) <= KNOWN_SITE_KM:
+            return t, src
+    return None
 
 
 def sun_state(alt: float) -> str:
@@ -189,7 +208,7 @@ class SatParams:
     lambda0: float = LAMBDA_COEF
     cloud_check: bool = True
     cloud_drop_k: float = CLOUD_DROP_K
-    t13_clear: float = 0.0  # T13 de referencia con cielo despejado (K); 0 = el máximo de la serie
+    t13_clear: float = 0.0  # T13 de referencia con cielo despejado (K); 0 = automática (sitio conocido o máximo de la serie)
 
     @property
     def theta(self) -> float:
@@ -225,25 +244,56 @@ def compute_series(instants: list[SatInstant], p: SatParams) -> str:
         it.scan = min(scans) if scans else None
     # Nubes: T13 (10,3 µm, ventana atmosférica) cae varios kelvin cuando hay nubes sobre el sitio
     if p.cloud_check:
-        t13 = [i.T13 for i in instants if i.used and math.isfinite(i.T13)]
-        ref = p.t13_clear if p.t13_clear > 0 else (max(t13) if t13 else float("nan"))
+        ref, _src = clear_reference(instants, p)
         for it in instants:
             if it.used and math.isfinite(it.T13) and math.isfinite(ref) and it.T13 < ref - p.cloud_drop_k:
                 it.used, it.cloudy = False, True
                 it.note = "nublado (T13 bajo)"
     tr_vals, method = trend(np.array(hours), np.array([i.F for i in instants]), np.array([i.used for i in instants]))
+    n_used = sum(1 for i in instants if i.used)
     for it, ft in zip(instants, tr_vals):
         it.F_trend = float(ft)
-        it.dF = abs(it.F - it.F_trend) if it.used else float("nan")
+        if it.used and n_used < MIN_TREND_POINTS:
+            # Con tan pocos instantes la recta casi los toca a todos: el seeing saldría artificialmente bajo.
+            it.dF = float("nan")
+            it.note = "pocos instantes para la tendencia"
+        else:
+            it.dF = abs(it.F - it.F_trend) if it.used else float("nan")
         s = seeing_from_deviation(it.dF, p.theta, p.z_km, p.lambda_nm, p.lambda0)
         it.cn2, it.seeing, it.r0_cm = s["cn2"], s["seeing"], s["r0_cm"]
     return method
+
+
+def clear_reference(instants: list[SatInstant], p: SatParams) -> tuple[float, str]:
+    """T13 de cielo despejado contra la que se marcan las nubes: (kelvin, origen).
+
+    Por orden: la que escribió el usuario; la de un sitio conocido (en el OAN, 284,8 K); la hora más despejada de la
+    serie. La última falla si toda la noche estuvo nublada, porque esa hora también lo está.
+    """
+    if p.t13_clear > 0:
+        return p.t13_clear, "escrita a mano"
+    known = known_clear_t13(p.lat, p.lon)
+    if known is not None:
+        return known
+    t13 = [i.T13 for i in instants if math.isfinite(i.T13) and i.sun_alt < SUN_CRITERIA.get(p.criterion, (-18.0,))[0]]
+    return (max(t13), "la hora más despejada") if t13 else (float("nan"), "")
 
 
 def series_warnings(instants: list[SatInstant]) -> list[tuple]:
     """Avisos sobre la serie, como (plantilla, argumentos): pocas horas para la tendencia, instantes nublados."""
     out = []
     used = [i for i in instants if i.used]
+    night = [i for i in instants if math.isfinite(i.F) and (i.used or i.cloudy)]
+    n_cloud = sum(1 for i in instants if i.cloudy)
+    if night and not used and n_cloud:
+        out.append(("Todos los instantes de noche tienen nubes sobre el sitio (T13 bajo): el método supone cielo "
+                    "despejado, así que esa noche no da seeing. Si quieres verlos de todos modos, quita «Descartar "
+                    "instantes con nubes»; serán valores dominados por las nubes.", ()))
+        return out
+    if 0 < len(used) < MIN_TREND_POINTS:
+        out.append(("Solo {} instantes despejados de noche: con menos de {} la recta de tendencia pasa casi por todos y el "
+                    "seeing saldría artificialmente bajo, así que no se calcula. Carga una serie más larga.",
+                    (len(used), MIN_TREND_POINTS)))
     if len(used) >= 2:
         h = series_hours(instants)
         hu = [h[k] for k, i in enumerate(instants) if i.used]
@@ -251,7 +301,6 @@ def series_warnings(instants: list[SatInstant]) -> list[tuple]:
         if span < MIN_SERIES_HOURS:
             out.append(("La serie usada dura {} h: con menos de 2–3 horas la recta de tendencia absorbe parte de la "
                         "variación y el seeing sale bajo. Carga de 18:30 a 22:30 o más.", (round(span, 1),)))
-    n_cloud = sum(1 for i in instants if i.cloudy)
     if n_cloud:
         out.append(("{} instantes con nubes sobre el sitio (T13 bajo): no se usan para el seeing.", (n_cloud,)))
     return out
@@ -301,6 +350,8 @@ def write_series_csv(path: str, instants: list[SatInstant], p: SatParams, method
         w.writerow(["criterio_sol", p.criterion])
         w.writerow(["descartar_nubes", "sí" if p.cloud_check else "no"])
         w.writerow(["umbral_nubes_K", p.cloud_drop_k])
+        ref, src = clear_reference(instants, p)
+        w.writerow(["referencia_despejada_T13_K", f"{ref:.2f}" if math.isfinite(ref) else "", src])
         w.writerow(["tendencia", method])
         if footer:
             w.writerow([footer])

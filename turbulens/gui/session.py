@@ -179,6 +179,7 @@ class Session(QObject):
             "eps": d.eps, "eps_zenith": d.eps_zenith, "r0_cm": d.r0_cm, "eps_exp": d.eps_exp,
             "corr_lag1": d.corr_lag1, "eps_err": d.eps_err, "D_cm": prm.D_cm, "B_cm": prm.B_cm,
             "lambda_nm": prm.lambda_nm, "scale": prm.scale_arcsec_px, "altitude": prm.altitude_deg,
+            "exposure_ms": prm.exposure_ms, "main_value": prm.main_value,
             "roi": list(res.options.roi), "out_dir": res.out_dir,
         }
         arrays = {k: v for k, v in d.arrays.items()}

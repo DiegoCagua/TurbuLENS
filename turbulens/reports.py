@@ -271,7 +271,7 @@ def export_analysis_charts(specs: list[ChartSpec], formats: Iterable[str], folde
         out.append(pth)
     if "pdf" in formats and rec is not None:
         pth = os.path.join(folder, f"{base}_informe.pdf")
-        q = rec.get("calidad") or quality_label(rec.get("eps") or float("nan"))
+        q = rec.get("calidad") or quality_label(rec.get("eps_main") or rec.get("eps") or float("nan"))
         notes = tr("Seeing calculado con el modelo de Tokovinin (2002) a partir de la varianza del movimiento diferencial. "
                    "Calidad del cielo: {}.").format(tr(q))
         ee = rec.get("eps_err")
@@ -282,6 +282,10 @@ def export_analysis_charts(specs: list[ChartSpec], formats: Iterable[str], folde
         if isinstance(e0, (int, float)) and math.isfinite(e0):
             notes += " " + tr("Corregido por el tiempo de exposición (ε₀ = ε₁^1,75 · ε₂^−0,75, con parejas de cuadros "
                               "seguidos), el seeing estimado es {}″.").format(num(e0, 2))
+            if rec.get("main_kind") == "corregido":
+                notes += " " + tr("El valor principal de este informe es el corregido por exposición.")
+            elif rec.get("exposure_long"):
+                notes += " " + tr("La exposición de cada cuadro es larga: el seeing medido está subestimado.")
         write_report_pdf(pth, tr("Informe de seeing"), summary_rows(rec), specs, notes)
         out.append(pth)
     return out

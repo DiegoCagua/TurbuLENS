@@ -44,7 +44,8 @@ def fake_night():
     rng = np.random.default_rng(4)
     tz = dt.timezone(dt.timedelta(hours=-5))
     out = []
-    base = {9: 1250, 13: 1780, 16: 1380}  # en cuentas: 0,05 K por cuenta + 180 K
+    # en cuentas: 0,05 K por cuenta + 180 K. T13 ≈ 285 K: una noche despejada en el OAN (su referencia es 284,8 K)
+    base = {9: 1250, 13: 2100, 16: 1700}
     wobble = [0, 14, -9, 11, -6, 4]
     for k in range(6):
         local = dt.datetime(2026, 10, 19, 18 + k, 0, tzinfo=tz)
@@ -54,7 +55,7 @@ def fake_night():
             f = test_modes._FakeGoesFile()
             n = f["CMI"].shape[0]
             yy, xx = np.mgrid[0:n, 0:n]
-            clouds = 160 * np.exp(-((xx - 260 - 6 * k) ** 2 + (yy - 250) ** 2) / 900.0)
+            clouds = 160 * np.exp(-((xx - 320 - 6 * k) ** 2 + (yy - 250) ** 2) / 900.0)  # nubes al este del OAN
             raw = (b + (wobble[k] if ch == 9 else 0) + 40 * np.sin(xx / 30) * np.cos(yy / 24)
                    - (clouds if ch != 9 else 0) + rng.normal(0, 3, (n, n))).astype(np.int16)
             f["CMI"].data = raw
@@ -246,7 +247,33 @@ def main():
     pp._apply_setup(tel, cam, mask, 1920, dv.plate_scale(tel, cam, 1920))  # el video del grupo es Full HD
     shot("parametros")
     marks("parametros", w, [(1, pp.oan_b), (2, pp.oan_msg, "l"), (3, pp.D, "l"), (4, pp.lam, "l"), (5, pp.calc_b),
-                            (6, pp.alt_on), (7, pp.save_on), (8, pp.fmt), (9, pp.out), (10, pp.cal_on)])
+                            (6, pp.alt_on), (7, pp.exp_on), (8, pp.main_val, "l"), (9, pp.measure_b), (10, pp.save_on),
+                            (11, pp.fmt), (12, pp.out), (13, pp.cal_on)])
+    # Escala medida con un video enfocado: un campo real alrededor de Altair con un reductor f/6,3 en el 8SE
+    from synthetic import star_field as real_field, write_video
+
+    from turbulens.core import platescale as ps
+    from turbulens.gui.platescale_dialog import PlateScaleDialog
+
+    alt = ps.find_named("Altair")
+    ra0, dec0 = ps.target_at(alt, 2026.8)
+    vid_f = write_video(os.path.join(tmp, "Altair_enfocado.mp4"),
+                        real_field(ra0, dec0, 1.972, 64.0, True, w=1280, h=720, epoch=2026.8, n=45, drift=(0.04, 0.02)))
+    sd = PlateScaleDialog(w, 1.242, 12.24, 2032)
+    sd.path.setText(vid_f)
+    sd.date.setDate(sd.date.date().fromString("2026-10-30", "yyyy-MM-dd"))
+    sd.secs.setValue(1.5)
+    sd.show()
+    sd.start()
+    t0 = time.time()
+    while sd.thread is not None and time.time() - t0 < 120:
+        pump(app, 5)
+    pump(app, 20)
+    shot("escala_video", sd)
+    marks("escala_video", sd, [(1, sd.path, "l"), (2, sd.star, "l"), (3, sd.date, "l"), (4, sd.guess, "l"),
+                               (5, sd.secs, "l"), (6, sd.res_big, "tr"), (7, sd.res_txt, "tr"), (8, sd.prev, "in"),
+                               (9, sd.use_b)])
+    sd.close()
     pp.calc_b.setChecked(True)
     # Solo la calculadora, con un margen de la tarjeta alrededor para que quepan las marcas.
     tel_card = pp.calc_card.parentWidget()

@@ -200,6 +200,8 @@ class AboutPage(Page):
                 + "<a href='https://arxiv.org/abs/1112.3497'>Cavazzani, Ortolani y Zitelli (2012), Site testing at "
                 "astronomical sites: seeing evaluation from satellite based data</a><br>"
                 + tr("Datos del satélite: NOAA GOES-R Series (ABI L2 CMIPF) · Mapas: Natural Earth") + "<br>"
+                + "<a href='https://github.com/astronexus/ATHYG-Database'>"
+                + tr("Catálogo de estrellas: AT-HYG v3.2 (Tycho-2 y Gaia DR3), CC BY-SA 4.0") + "</a><br>"
                 + "<br>".join(f"<a href='{u}'>{tr(t)}</a>" for u, t in SCALE_LINKS))
         rows = [
             ("", tr("{} separa videos de un DIMM (monitor de movimiento diferencial de imagen) en imágenes, mide la "

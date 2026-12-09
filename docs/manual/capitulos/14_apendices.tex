@@ -113,6 +113,13 @@ Páginas que caben a lo ancho en 1280~×~720; notas del procesamiento traducidas
 \textbf{1.7.1} & Probada con los archivos reales del Taller~3. \emph{Medir todas las estrellas} con fondo y ruido locales
 (el halo de Altair ya no produce falsas detecciones) y sin píxeles sueltos. Satélite: referencia despejada de $T_{13}$
 para noches nubladas de principio a fin y recálculo al momento al cambiar los parámetros.\\
+\textbf{1.8.0} & Revisión con los resultados del artículo para eSpectra. \textbf{Escala de placa medida con un video
+enfocado}: las estrellas del cuadro se comparan con un catálogo de 2,55 millones de estrellas (AT-HYG~3.2: Tycho-2 y Gaia
+DR3) llevado a la fecha de la grabación, con su incertidumbre por bloques de cuadros y la focal efectiva (para saber si
+hay un reductor). \textbf{Exposición:} dato de la exposición de cada cuadro, aviso de exposición larga en Resultados y
+opción de usar el seeing corregido por exposición como valor principal. \textbf{Satélite:} referencia despejada
+automática (284,8~K en el OAN), sin seeing cuando quedan menos de 5 instantes despejados (la noche nublada del 16 de
+octubre daba 0,2--1,7″) y los avisos en un recuadro a la vista.\\
 \bottomrule
 \end{tabularx}
 \caption{Versiones de TurbuLENS.}
@@ -137,7 +144,10 @@ resultados con datos reales y sintéticos y son responsables del programa.
 \section*{Datos y componentes de terceros}
 
 Imágenes del satélite: NOAA GOES-R Series, producto ABI L2 \emph{Cloud and Moisture Imagery} (CMIPF), del repositorio
-NOAA Open Data Dissemination en Amazon Web Services. Mapas: Natural Earth (dominio público). TurbuLENS usa Qt para Python
+NOAA Open Data Dissemination en Amazon Web Services. Mapas: Natural Earth (dominio público). Catálogo de estrellas para la
+escala de placa: AT-HYG v3.2 de David Nash (CC BY-SA 4.0), con posiciones de Tycho-2 (ESA) y Gaia DR3 (ESA/DPAC); el
+archivo \ruta{turbulens/data/catalogo\_estrellas.npz} es una versión compacta de ese catálogo y conserva su licencia.
+TurbuLENS usa Qt para Python
 (PySide6, LGPL), FFmpeg a través de PyAV, NumPy, Pillow, openpyxl y pyfive (BSD); cada componente conserva su licencia,
 como se detalla en \ruta{THIRD\_PARTY\_NOTICES.md}.
 
@@ -151,7 +161,7 @@ permiso escrito de los autores.
 
 Si usas TurbuLENS en un trabajo, una tesis o una publicación, cítalo así:
 \begin{tcolorbox}[enhanced,colback=suave,colframe=suave,arc=2mm,left=4mm,right=4mm,fontupper=\small]
-Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., \& López Hernández, J. A. (2026). \emph{TurbuLENS} (versión 1.7.1) [Software].
+Cagua Lozada, D. F., Cruz Ospina, F. E., Pinto Sanabria, S. J., \& López Hernández, J. A. (2026). \emph{TurbuLENS} (versión 1.8.0) [Software].
 Observatorio Astronómico Nacional, Universidad Nacional de Colombia. \url{https://github.com/DiegoCagua/TurbuLENS}
 \end{tcolorbox}
 El repositorio incluye un archivo \ruta{CITATION.cff} con estos datos, que GitHub muestra como «Cite this repository».

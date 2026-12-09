@@ -140,8 +140,48 @@ mano en \menu{Parámetros}.
 \section{Medir la escala con el cielo}\label{sec:medir_escala}
 
 Los datos de fábrica tienen tolerancias: una focal «de 2032~mm» puede ser de 2000 o de 2080 según dónde quede el foco,
-y un reductor rara vez da exactamente su factor nominal. Si quieres el valor real de tu montaje, mídelo con una
-estrella. Hay dos maneras.
+y un reductor rara vez da exactamente su factor nominal. Además, a veces no se sabe si el telescopio tenía puesto un
+reductor: en la cúpula del OAN, por ejemplo, la astrometría mostró que el CGE Pro 1100 trabajaba a 1801~mm y no a sus
+2800~mm nominales. Si quieres el valor real de tu montaje, mídelo con las estrellas. Hay tres maneras; la primera es la
+más cómoda.
+
+\subsection{Con un video enfocado y el catálogo}\label{sec:escala_video}
+
+Con el mismo telescopio, la misma cámara y la misma resolución que vas a usar en el DIMM, y \textbf{antes de desenfocar y
+poner la máscara}, graba unos 3~s con las estrellas \textbf{enfocadas} y la estrella objetivo en el cuadro. En
+\menu{Parámetros}, \boton{Medir con un video enfocado…} abre esta ventana:
+
+\begin{capturam}[0.8\linewidth]{escala_video}{La escala medida con un video enfocado de Altair (sintético, con un reductor
+$f/6{,}3$ en el 8SE): 1,5~s de video, 36 estrellas del catálogo y una focal efectiva de 1280~mm.}
+\item El \textbf{video enfocado} (o una imagen: FITS, PNG, TIFF o JPG).
+\item La \textbf{estrella} que está en el cuadro: escribe su nombre («Altair», «α Aql») o pulsa \boton{Coordenadas…} y
+escribe su ascensión recta y su declinación (J2000).
+\item La \textbf{fecha de la grabación}: las estrellas cercanas se mueven (Altair, 17″ desde el año 2000) y TurbuLENS lleva
+el catálogo a ese día.
+\item La \textbf{escala aproximada}, la de la focal nominal: se buscan valores entre 0,4 y 2,5 veces esa, así que caben los
+reductores y las Barlow.
+\item Los \textbf{segundos} del video que se usan (3~s por defecto).
+\item La \textbf{escala medida} con su incertidumbre.
+\item Cuántas estrellas coinciden con el catálogo y con qué residuo, hacia dónde apunta el norte y, con el píxel de la
+cámara, la \textbf{focal efectiva}: si es menor que la nominal hay un reductor; si es mayor, una Barlow o un recorte.
+\item El cuadro promedio: en gris, las estrellas detectadas; en color, las que coinciden con el catálogo.
+\item \botonp{Usar esta escala} la pasa a \menu{Parámetros}.
+\end{capturam}
+
+TurbuLENS promedia los cuadros, detecta las estrellas y las compara con un catálogo de 2,55 millones de estrellas
+(AT-HYG~3.2, con posiciones de Tycho-2 y Gaia~DR3, hasta la magnitud 12--13) que viene dentro de la aplicación, así que no
+hace falta internet. La estrella objetivo es la más brillante del cuadro: con ella como centro, cada pareja de una
+estrella detectada y una del catálogo propone una escala y una rotación, y la correcta se repite muchas veces. Después
+ajusta escala, rotación, espejo y posición con las estrellas que coinciden, descarta las que se alejan, y repite el ajuste
+en bloques de cuadros: la incertidumbre es la dispersión entre bloques. Con las imágenes de la cúpula del 16 de octubre
+da $1{,}6945\pm0{,}0004''/\text{px}$ con 13 estrellas y un residuo de 0,3″, lo mismo que la astrometría hecha a mano en
+el Taller~3.
+
+\begin{cuidado}[Si no se detectan estrellas.]
+Hacen falta al menos 4 estrellas además de la objetivo. Lejos de la Vía Láctea (Fomalhaut, por ejemplo) un cuadro pequeño
+puede no tener ninguna: graba más segundos o con más ganancia y, si aun así no salen, apunta el mismo montaje a una
+estrella brillante de un campo más poblado y elígela en la ventana. La escala no depende de la estrella.
+\end{cuidado}
 
 \subsection{Con una estrella doble}
 
