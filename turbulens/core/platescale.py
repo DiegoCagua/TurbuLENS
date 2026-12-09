@@ -23,13 +23,25 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 import numpy as np
 
 ARCSEC_PER_DEG = 3600.0
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+
+
+def _data_dir() -> str:
+    """Carpeta de los datos: dentro del paquete o, en el ejecutable, la carpeta ``data`` junto a él."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    d = os.path.join(base, "data")
+    if not os.path.isdir(d):
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+    return d
+
+
+DATA_DIR = _data_dir()
 CATALOG_FILE = os.path.join(DATA_DIR, "catalogo_estrellas.npz")
 NAMES_FILE = os.path.join(DATA_DIR, "estrellas_con_nombre.json")
 IMAGE_EXTENSIONS = ("fits", "fit", "fts", "png", "tif", "tiff", "jpg", "jpeg", "bmp")
